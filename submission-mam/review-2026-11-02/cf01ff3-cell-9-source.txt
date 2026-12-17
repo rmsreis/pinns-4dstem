@@ -1,0 +1,147 @@
+# ============================================================================
+# SECTION 5: Physics-Informed Loss (autodiff @ collocation points)
+#   - Elastic equilibrium  div(sigma) = 0   (Hooke's law, plane stress)
+#   - Saint-Venant compatibility  d2_yy e_xx + d2_xx e_yy - 2 d2_xy e_xy = 0
+# Spatial derivatives are obtained by reverse-mode automatic differentiation of
+# the network w.r.t. its input coordinate (no finite-difference stencil).
+# ============================================================================
+
+def compute_stress_from_strain(e_xx, e_yy, e_xy, E, nu):
+    """Plane-stress linear elasticity.
+        sigma_xx = E/(1-nu^2) (e_xx + nu e_yy)
+        sigma_yy = E/(1-nu^2) (e_yy + nu e_xx)
+        sigma_xy = E/(2(1+nu)) e_xy = G e_xy
+    """
+    factor = E / (1.0 - nu ** 2)
+    sigma_xx = factor * (e_xx + nu * e_yy)
+    sigma_yy = factor * (e_yy + nu * e_xx)
+    G = E / (2.0 * (1.0 + nu))
+    sigma_xy = G * e_xy
+    return sigma_xx, sigma_yy, sigma_xy
+
+
+def _grad(outputs, inputs):
+    """First derivative d outputs / d inputs with graph retained for higher order."""
+    return torch.autograd.grad(
+        outputs, inputs, grad_outputs=torch.ones_like(outputs),
+        create_graph=True, retain_graph=True)[0]
+
+
+def physics_residuals_collocation(model, n_coll, device, cfg, extra_pts=None):
+    """Equilibrium + compatibility residuals evaluated by autodiff at random
+    collocation points in the unit square (normalised coordinates).
+
+    Residuals are formed on the network's (scaled) strain outputs with the
+    elastic operator non-dimensionalised by E/(1-nu^2) ('normalize_physics_by_E'),
+    so the equilibrium and compatibility terms are O(1) and commensurate with the
+    data MSE. Returns (L_equil, L_compat) as scalar mean-squared residuals.
+    """
+    nu = cfg["nu"]
+    pts = torch.rand(n_coll, 2, device=device)
+    if extra_pts is not None and extra_pts.numel() > 0:
+        pts = torch.cat([pts, extra_pts.to(device)], dim=0)
+    pts = pts.detach().requires_grad_(True)
+
+    out = model(pts)
+    e_xx, e_yy, e_xy = out[:, 0], out[:, 1], out[:, 2]
+
+    g_xx = _grad(e_xx, pts); g_yy = _grad(e_yy, pts); g_xy = _grad(e_xy, pts)
+    exx_x, exx_y = g_xx[:, 0], g_xx[:, 1]
+    eyy_x, eyy_y = g_yy[:, 0], g_yy[:, 1]
+    exy_x, exy_y = g_xy[:, 0], g_xy[:, 1]
+
+    # dimensionless stress gradients (sigma / [E/(1-nu^2)])
+    sxx_x = exx_x + nu * eyy_x
+    syy_y = eyy_y + nu * exx_y
+    syy_x = eyy_x + nu * exx_x
+    c_xy  = (1.0 - nu) * 0.5                # sigma_xy / [E/(1-nu^2)] = (1-nu)/2 * e_xy
+    sxy_x = c_xy * exy_x
+    sxy_y = c_xy * exy_y
+
+    eq1 = sxx_x + sxy_y                      # d_x sigma_xx + d_y sigma_xy
+    eq2 = sxy_x + syy_y                      # d_x sigma_xy + d_y sigma_yy
+    L_equil = (eq1 ** 2 + eq2 ** 2).mean()
+
+    # second derivatives for Saint-Venant compatibility
+    exx_yy = _grad(exx_y, pts)[:, 1]
+    eyy_xx = _grad(eyy_x, pts)[:, 0]
+    exy_xy = _grad(exy_x, pts)[:, 1]
+    L_compat = (exx_yy + eyy_xx - 2.0 * exy_xy).pow(2).mean()
+
+    return L_equil, L_compat
+
+
+def grid_physics_diagnostics(e_xx_map, e_yy_map, e_xy_map, valid_mask, cfg):
+    """Physical-unit physics-consistency diagnostics on a dense (H,W) strain map.
+    Uses central finite differences on the reconstructed grid so the SAME operator
+    can score networks (PINN, SIREN-only) and non-network baselines (CS, GP).
+
+        R_equil  : sqrt(mean[ (d_x sx + d_y sxy)^2 + (d_x sxy + d_y syy)^2 ])  [GPa/um]
+        R_compat : sqrt(mean[ (d2_yy exx + d2_xx eyy - 2 d2_xy exy)^2 ])       [1/um^2]
+    """
+    E_GPa = cfg["E"] / 1e9
+    nu    = cfg["nu"]
+    px    = cfg["px_um"]                      # um/pixel  -> derivatives per um
+
+    sxx, syy, sxy = compute_stress_from_strain(e_xx_map, e_yy_map, e_xy_map, E_GPa, nu)
+    # np.gradient(.., px) returns (d/dy, d/dx) for a (row=y, col=x) array
+    dsxx_dy, dsxx_dx = np.gradient(sxx, px)
+    dsyy_dy, dsyy_dx = np.gradient(syy, px)
+    dsxy_dy, dsxy_dx = np.gradient(sxy, px)
+    eq1 = dsxx_dx + dsxy_dy
+    eq2 = dsxy_dx + dsyy_dy
+
+    exx_y, exx_x = np.gradient(e_xx_map, px)
+    eyy_y, eyy_x = np.gradient(e_yy_map, px)
+    exy_y, exy_x = np.gradient(e_xy_map, px)
+    exx_yy = np.gradient(exx_y, px, axis=0)
+    eyy_xx = np.gradient(eyy_x, px, axis=1)
+    exy_xy = np.gradient(exy_x, px, axis=0)
+    comp = exx_yy + eyy_xx - 2.0 * exy_xy
+
+    m = valid_mask > 0.5
+    R_equil  = float(np.sqrt(np.mean(eq1[m] ** 2 + eq2[m] ** 2)))
+    R_compat = float(np.sqrt(np.mean(comp[m] ** 2)))
+    return R_equil, R_compat
+
+
+def normalized_physics(L_eq, L_co, cfg, ema_state):
+    """[FIX] Divide each residual by a running (EMA) estimate of its own magnitude,
+    with the EMA FROZEN after cfg["phys_norm_warmup"] steps. The warmup sets the
+    scale so physics gradients are commensurate with the O(1) data-MSE term
+    (raw residuals on standardised fields are O(1e2)-O(1e4) and otherwise crush
+    the data term); freezing afterwards makes the physics term a fixed-scale
+    penalty whose pull decays as the residual shrinks. A live EMA keeps the pull
+    constant — equivalent to minimising log L — and eventually grinds the network
+    into the trivial flat-field solution once the data loss plateaus.
+    Set cfg["normalize_residuals"]=False to reproduce the original behaviour."""
+    if not cfg.get("normalize_residuals", False):
+        return cfg["alpha_eq"] * L_eq + cfg["alpha_co"] * L_co
+    ema_state["n"] = ema_state.get("n", 0) + 1
+    if ema_state["n"] <= cfg.get("phys_norm_warmup", 200):
+        for key, L in (("eq", L_eq), ("co", L_co)):
+            v = float(L.detach())
+            ema_state[key] = v if key not in ema_state else 0.99 * ema_state[key] + 0.01 * v
+    return (cfg["alpha_eq"] * L_eq / (ema_state["eq"] + 1e-12)
+            + cfg["alpha_co"] * L_co / (ema_state["co"] + 1e-12))
+
+
+def pinn_loss_with_physics(model, x, y, e_xx_true, e_yy_true, e_xy_true, theta_true,
+                           sparse_mask, H, W, device, cfg, ema_state=None, lam_ramp=1.0):
+    """Fixed-weight data + collocation-physics loss.
+    Retained for the Bayesian variants (Section 10); the deterministic training
+    loop below uses its own ramped objective.
+    """
+    idx = sparse_mask > 0.5
+    inp = torch.stack([x[idx], y[idx]], dim=1)
+    out = model(inp)
+    tgt = torch.stack([e_xx_true[idx], e_yy_true[idx], e_xy_true[idx], theta_true[idx]], dim=1)
+    loss_data = ((out - tgt) ** 2).mean()
+
+    L_eq, L_co = physics_residuals_collocation(model, cfg["n_collocation"], device, cfg)
+    loss_phys = normalized_physics(L_eq, L_co, cfg, ema_state if ema_state is not None else {})  # [FIX]
+    total = cfg["w_data"] * loss_data + lam_ramp * cfg["lambda_phys_max"] * loss_phys  # [FIX] ramped
+    return total, loss_data.detach(), loss_phys.detach()
+
+
+print("✓ Physics-informed loss (autodiff equilibrium + Saint-Venant compatibility) defined")

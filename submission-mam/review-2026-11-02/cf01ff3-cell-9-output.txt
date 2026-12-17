@@ -1,0 +1,1 @@
+✓ Physics-informed loss (autodiff equilibrium + Saint-Venant compatibility) defined

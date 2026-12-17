@@ -1,0 +1,24 @@
+
+======================================================================
+FINAL RESULTS: Comprehensive Performance Summary
+======================================================================
+Sampling %  Train Points % of Grid R² (e_xx) RMSE (e_xx) R² (avg) Time (s)  Epochs
+      1.0%           720      1.0%    0.4353  3.9426e-02   0.4605     17.8     494
+      5.0%          3600      5.0%    0.7227  2.7629e-02   0.7149     25.9     747
+     10.0%          7200     10.0%    0.8047  2.3185e-02   0.7833     12.7     364
+     25.0%         18000     25.0%    0.8393  2.1030e-02   0.8275     14.5     418
+     50.0%         36000     50.0%    0.8544  2.0020e-02   0.8436     14.1     400
+     75.0%         54000     75.0%    0.8574  1.9815e-02   0.8490     14.7     404
+
+✓ Summary saved to: /Users/robertodosreis/Documents/codes/pinns-4dstem/outputs/sota_adaptive-2/results_summary.csv
+✓ Detailed metrics saved to: /Users/robertodosreis/Documents/codes/pinns-4dstem/outputs/sota_adaptive-2/detailed_metrics.csv
+
+======================================================================
+KEY INSIGHTS
+======================================================================
+  ✓ Best e_xx R² achieved at: 75.0% sampling (R²=0.8574)
+  ✓ Recommendation for high accuracy (~0.90 R²):
+  ✓ Computational efficiency: Training times range from 12.7s to 25.9s
+  ✓ Total training time: 99.8s
+
+======================================================================
