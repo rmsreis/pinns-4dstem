@@ -1,0 +1,1052 @@
+%%
+%% Copyright 2024 OXFORD UNIVERSITY PRESS
+%%
+%% Template article for Microscopy and Microanalysis' document class
+%% `mam-authoring-template' with bibliographic references.
+%%
+
+
+\documentclass[12pt]{article}
+
+% ------------------------------------------------------------
+% Packages
+% ------------------------------------------------------------
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{float}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xurl}
+\usepackage{natbib}
+\usepackage{hyperref}
+\usepackage{caption}
+\usepackage{authblk}
+\usepackage{setspace}
+\doublespacing
+
+\graphicspath{{Fig/}}
+
+% ------------------------------------------------------------
+% Hyperlinks
+% ------------------------------------------------------------
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    citecolor=blue,
+    urlcolor=blue,
+    pdftitle={Physics-Informed Neural Networks for Sparse Strain-Field Reconstruction in 4D-STEM},
+    pdfauthor={Roberto dos Reis, Gabriel T. dos Santos, Yukun Liu, Xiaobing Hu, and Vinayak P. Dravid}
+}
+
+% ------------------------------------------------------------
+% Theorem environments
+% ------------------------------------------------------------
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{example}{Example}
+\newtheorem{remark}{Remark}
+\newtheorem{definition}{Definition}
+
+% ------------------------------------------------------------
+% Title and authors
+% ------------------------------------------------------------
+\title{\textbf{Physics-Informed Neural Networks for Sparse Strain-Field Reconstruction in 4D-STEM}}
+
+\author[1,2]{Roberto dos Reis\thanks{Corresponding author: \href{mailto:roberto.reis@northwestern.edu}{roberto.reis@northwestern.edu}}}
+\author[1]{Gabriel T. dos Santos}
+\author[1]{Yukun Liu}
+\author[2]{Xiaobing Hu}
+\author[1,2]{Vinayak P. Dravid}
+
+\affil[1]{Department of Materials Science \& Engineering, Northwestern University, Evanston, IL 60208, USA}
+\affil[2]{The NU\textit{ANCE} Center, Northwestern University, Evanston, IL 60208, USA}
+
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+Physics-informed neural networks can regularize strain reconstruction from sparsely sampled four-dimensional scanning transmission electron microscopy, but a prior that the specimen violates biases the result. We add elastic equilibrium and Saint-Venant compatibility to the loss of a sine-activated coordinate network and choose the weight of these terms for each reconstruction, from six candidates including zero, by the error on held-out acquired points. On an experimental $180\times400$-pixel strain map of PbGeSnSe$_{1.5}$Te$_{1.5}$ with chevron-shaped strain bands, scored at unacquired pixels over five masks per sampling fraction, the selected weight lowers the network's $\varepsilon_{xx}$ error by $8$--$12\%$ at $1$--$25\%$ sampling and falls to zero at $75\%$; a fixed weight raises the error by $18$--$59\%$ from $25\%$ sampling. Gaussian-process regression with an anisotropic kernel is a strong baseline. Its $\varepsilon_{xx}$ error is $3$--$7\%$ lower than the network's at $1$--$5\%$ sampling, equal at $10\%$, and $9$--$15\%$ higher from $25\%$, and for $\varepsilon_{yy}$ it is never less accurate. On synthetic fields the selection keeps a large weight where the prior is exact and reproduces the fall of the weight where the prior fails at domain walls. A weight that falls with sampling indicates that the data contradict the imposed constitutive model.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Four-dimensional STEM; strain mapping; physics-informed neural networks; sparse reconstruction; model selection; Gaussian-process regression; Bayesian deep learning
+
+%======================================================================
+\section{Introduction}
+%======================================================================
+
+Four-dimensional scanning transmission electron microscopy (4D-STEM) records a convergent-beam electron diffraction (CBED) pattern at each probe position~\citep{Ophus2019}. Bragg-disk fitting measures diffraction-vector shifts relative to a reference lattice. These shifts are used to estimate the in-plane strain tensor $\varepsilon_{ij}(x,y)$~\citep{Pekin2017,Padgett2020,Muller2012}. Open-source tools such as py4DSTEM~\citep{Savitzky2021} and pyXEM~\citep{pyxemorientationmapping2022} support this analysis. Dense scans can expose beam-sensitive specimens to damaging electron doses. Damage mechanisms include segregation, amorphization, and cation migration~\citep{Egerton2019}.
+
+Dense acquisition is also challenging for \textit{in situ} and operando 4D-STEM. Time-resolved experiments further multiply this data burden across successive frames, increasing demands on detector throughput, storage, transfer, and analysis~\citep{spurgeon2021towards}. In addition, the specimen can change over the course of a scan, so that extended acquisition times smear out or merge short-lived structural states. A common strategy is therefore to undersample the probe grid, reducing cumulative electron dose, acquisition time, and data volume. This, however, leads to an ill-conditioned reconstruction task, in which a continuous, vector-valued strain field has to be inferred from sparse and noisy observations that are available only at pixels where Bragg-disk fitting is applicable.
+
+Standard sparse-reconstruction approaches only partially address this. Bilinear and bicubic interpolation impose no physical constraints and oscillate near high-gradient features such as dislocation cores and inclusion boundaries~\citep{Press2007}. Gaussian-process regression provides Bayesian uncertainty estimates but scales as $\mathcal{O}(N^3)$ in the number of observations and admits no native PDE prior~\citep{Rasmussen2006}. Compressed sensing exploits sparsity in a chosen basis (Fourier, wavelet, curvelet) and has demonstrated 2--5$\times$ dose reductions in HAADF and BF STEM~\citep{Kovarik2013,Stevens2018,Candes2006,Donoho2006}, but does not enforce elastic equilibrium or Saint-Venant compatibility. Convolutional and generative networks learn image priors~\citep{Madsen2018,Wang2020,Ziatdinov2021,Reichstein2019,Munshi2022}, yet they require large labeled training sets that rarely exist for novel compositions, and their reconstructions are free to violate the governing PDEs of continuum mechanics.
+
+\subsection{Physics-informed neural networks}
+
+Physics-informed neural networks (PINNs)~\citep{Raissi2019,Karniadakis2021,Cuomo2022,Lu2021} replace the data prior of classical deep learning with an equation prior. The network is queried at a dense set of collocation points; the residual of a governing PDE is evaluated at each point through automatic differentiation and added to the loss. The result is a differentiable, mesh-free representation of the field that is data-consistent at sampled locations and regularized toward satisfaction of the governing equations throughout the domain. PINNs have produced quantitative agreement with reference solutions in fluid, solid, and quantum mechanics~\citep{Raissi2020,Cai2021,Carleo2019,Mao2020,Goswami2020,Haghighat2021,Henkes2022,Rao2021}, The sample requirements depend on the governing equations, data, and comparison method.
+
+For 4D-STEM strain analysis, Saint-Venant compatibility is a broadly applicable kinematic constraint for sufficiently smooth, displacement-derived strain fields, whereas elastic equilibrium requires a constitutive closure appropriate to the specimen. In this work, homogeneous isotropic linear elasticity is used as a useful approximate prior. Equilibrium involves first spatial derivatives of strain under the constitutive model used here; compatibility involves second derivatives. Therefore, the network \emph{ansatz} has to support stable, non-saturating second-order automatic differentiation. Sine-activated coordinate networks (SIREN)~\citep{Sitzmann2020} and Fourier-feature networks~\citep{Tancik2020} are two architectures with this property; we use a SIREN backbone in the worked example below.
+
+A mechanical prior helps only as far as the specimen satisfies it, and the weight given to the physics terms decides how much an imperfect prior biases the reconstruction. In this work we ask when elastic priors improve sparse 4D-STEM strain reconstruction, and we choose their weight from the acquired data. The main contributions are:
+\begin{enumerate}
+    \item A general architecture that fixes the five key components required by the elastic-equilibrium and Saint-Venant priors: a coordinate-based implicit \emph{ansatz}, an activation with non-vanishing higher derivatives, scale normalization of the physics residuals, a physics-weighted composite loss with an exponential ramp, and an optional residual-based adaptive collocation stage, which the results reported here do not use. We demonstrate that the normalization must be \emph{frozen} after a brief warmup period; if the residual is continually re-normalized, it exerts a pull of constant magnitude that is effectively equivalent to minimizing $\log\mathcal{L}$, and over long optimization runs this ultimately drives the system toward the trivial, strain-free solution.
+    \item A data-driven choice of the physics weight. For each reconstruction the network is trained with six candidate weights, including zero, and the one with the lowest validation error on held-out acquired points is kept. The choice needs no dense reference map, so it can be made in a prospective sparse acquisition.
+    \item A concrete instantiation with a SIREN backbone trained on an experimental 4D-STEM strain map of the IV--VI high-entropy thermoelectric PbGeSnSe$_{1.5}$Te$_{1.5}$~\citep{liu2024} ($180\times400 = 72{,}000$ pixels). We quantify reconstruction quality at unacquired pixels across sampling fractions spanning two orders of magnitude ($1\%$ up to $75\%$), with five random masks and three training seeds per fraction, against compressed sensing and against Gaussian-process regression conditioned on all acquired points, with isotropic and anisotropic kernels, evaluated on the same masks.
+    \item An ablation against a SIREN of identical architecture with $\lambda_{\text{phys}}=0$, isolating the value of the PDE prior from network capacity. With the selected weight, the prior lowers the $\varepsilon_{xx}$ MAE by $8$--$12\%$ at $1$--$25\%$ sampling and by $4\%$ at $50\%$, and is switched off at $75\%$. With the weight fixed at $1$, it helps only up to $10\%$ sampling and raises the MAE by $18$--$59\%$ from $25\%$ upwards. We argue this is the physically expected behavior for a domain-structured crystal, where the spontaneous (transformation) eigenstrain of the ferroelastic domains makes homogeneous elastic equilibrium only an approximate prior on the measured strain.
+    \item A benchmark against Gaussian-process regression conditioned on all acquired points. With an anisotropic kernel the Gaussian process is as accurate as the selected PINN or more accurate up to $10\%$ sampling, and for $\varepsilon_{yy}$ at every sampling fraction; the PINN has the lower $\varepsilon_{xx}$ error from $25\%$ sampling.
+    \item Two synthetic benchmarks with known noise-free fields (Supplementary Note~1). In the first, built from an Airy stress function, equilibrium and compatibility hold exactly, and the physics term lowers the error at every sampling fraction. In the second, chevron bands with a fixed strain jump are added, so that the prior fails at the band walls; this field reproduces the dependence of the selected weight on sampling that the experimental map shows. On these fields Gaussian-process regression on all acquired points is as accurate as the network or more accurate, with one exception at $75\%$ sampling.
+    \item Two Bayesian variants of the same architecture (Monte Carlo dropout~\citep{GalGhahramani2016} and mean-field variational inference~\citep{Blundell2015,Yang2021BPINN}) that produce per-pixel epistemic uncertainty maps whose magnitude correlates weakly with the actual reconstruction error and underestimates it, together with the dropout placement and prior scales used to train these variants.
+\end{enumerate}
+The result is a selection rule that applies the mechanical constraints only as far as the acquired data support them, together with a benchmark that shows where a PINN with this rule is more accurate than Gaussian-process regression and where it is not.
+
+%======================================================================
+\section{Materials and Methods}
+\label{sec:arch}
+%======================================================================
+
+We first define the inverse problem and the mechanical constraints, then describe the network representation, loss, and training procedure.
+
+%----------------------------------------------------------------------
+\subsection{The 4D-STEM strain inverse problem}
+\label{sec:inverse}
+%----------------------------------------------------------------------
+Consider a thin specimen occupying a 2D domain $\Omega\subset\mathbb{R}^2$ in the plane perpendicular to the electron beam. At every probe position $\mathbf{x}=(x,y)\in\Omega$, Bragg-disk fitting of the local CBED pattern returns local diffraction-vector information (equivalently, local reciprocal-lattice geometry) relative to a chosen reference lattice. From these fitted diffraction vectors one estimates the in-plane deformation gradient and, after symmetrization, the in-plane strain tensor components. In this work we take the resulting field to be:
+
+\begin{equation}
+\mathbf{u}(\mathbf{x})\;=\;\bigl[\,\varepsilon_{xx}(\mathbf{x}),\,\varepsilon_{yy}(\mathbf{x}),\,\varepsilon_{xy}(\mathbf{x})\,\bigr]^\top \in \mathbb{R}^3 ,
+\label{eq:strain-vector}
+\end{equation}
+where the strain components are defined relative to the reference lattice parameter (or reference reciprocal-lattice vectors) used in the Bragg-disk analysis. A principal-strain orientation $\theta=\tfrac{1}{2}\operatorname{atan2}\!\left(2\varepsilon_{xy},\varepsilon_{xx}-\varepsilon_{yy}\right)$ can be computed from the reconstructed components and is not treated as a separate unknown.
+
+A conventional 4D-STEM acquisition produces $\mathbf{u}$ at every pixel of a dense raster $\Omega_h\subset\Omega$ with spacing $h$ set by the desired spatial resolution. Under dose-limited conditions we observe $\mathbf{u}$ only on a sparse subset $\mathcal{S}\subset\Omega_h$, and only at pixels where Bragg-disk fitting succeeded, indicated by a binary mask $\mathcal{M}(\mathbf{x})\in\{0,1\}$. The measurement model is
+\begin{equation}
+\mathbf{u}_i^{\text{meas}} \;=\; \mathbf{u}(\mathbf{x}_i) + \boldsymbol{\eta}_i ,\qquad \mathbf{x}_i\in\mathcal{S},
+\label{eq:measurement}
+\end{equation}
+with $\boldsymbol{\eta}_i$ an additive (non-stationary, generally non-Gaussian) noise term reflecting limited electron statistics, pattern overlap and disk-fitting residuals. The reconstruction task is to recover a continuous field $\hat{\mathbf{u}}:\Omega\to\mathbb{R}^3$ from $\{(\mathbf{x}_i,\mathbf{u}_i^{\text{meas}})\}_{i\in\mathcal{S}}$.
+
+Sparse strain reconstruction presents three difficulties. First, \emph{underdetermination:} for $|\mathcal{S}|\ll|\Omega_h|$ the data constrain $\hat{\mathbf{u}}$ only on $\mathcal{S}$, and an infinite-dimensional family of interpolants fits the samples between them. Second, \emph{noise amplification:} differential quantities such as rotation, shear gradient and displacement scale as derivatives of $\hat{\mathbf{u}}$ and amplify per-pixel noise by factors proportional to $h^{-k}$ for the $k$-th derivative. Third, \emph{channel coupling:} the three components of $\mathbf{u}$ are not independent in any physical specimen; they are coupled through equilibrium and compatibility, but channel-wise interpolation discards this coupling. A successful reconstruction algorithm must interpolate, denoise, and enforce inter-channel coupling at the same time. The loss used here combines agreement with the measurements and penalties on the mechanical residuals.
+
+%----------------------------------------------------------------------
+\subsection{Physics priors for 2D strain}
+\label{sec:priors}
+%----------------------------------------------------------------------
+Two continuum-mechanics constraints regularize the ill-posedness discussed in Section~\ref{sec:inverse}. Both constraints depend on derivatives of the strain field; compatibility is kinematic, whereas equilibrium additionally depends on the adopted constitutive closure.
+
+\subsubsection{Elastic equilibrium}
+Under quasi-static conditions and in the absence of body forces, the Cauchy stress tensor $\boldsymbol{\sigma}$ satisfies
+\begin{equation}
+\nabla\!\cdot\!\boldsymbol{\sigma}\;=\;\mathbf{0}
+\quad\Longleftrightarrow\quad
+\partial_x\sigma_{xx}+\partial_y\sigma_{xy}=0,\;\;
+\partial_x\sigma_{xy}+\partial_y\sigma_{yy}=0 .
+\label{eq:equilibrium}
+\end{equation}
+For an isotropic linear-elastic material with Lam\'e parameters $(\lambda,\mu)$ the constitutive law closes the system,
+\begin{equation}
+\label{eq:hooke}
+\begin{aligned}
+\sigma_{xx} &= \lambda(\varepsilon_{xx}+\varepsilon_{yy}) + 2\mu\varepsilon_{xx},\\
+\sigma_{yy} &= \lambda(\varepsilon_{xx}+\varepsilon_{yy}) + 2\mu\varepsilon_{yy},\\
+\sigma_{xy} &= 2\mu\varepsilon_{xy}.
+\end{aligned}
+\end{equation}
+For the plane-stress implementation used here, the effective elastic constants are
+\[
+\lambda_{\mathrm{ps}}=\frac{E\nu}{1-\nu^2},
+\qquad
+\mu=\frac{E}{2(1+\nu)}.
+\]
+Substituting these stresses into Eq.~(\ref{eq:equilibrium}) gives two coupled first-order equations in strain. The interior equilibrium equations must be supplemented by boundary conditions for a boundary-value problem. In compositionally graded or multi-phase specimens, $(\lambda,\mu)$ become spatial fields that can be supplied from independent measurement or learned jointly with the network parameters~\citep{Tartakovsky2020,Henkes2022}.
+
+\subsubsection{Saint-Venant compatibility}
+Any strain field derived from a continuous displacement $\mathbf{u}_d:\Omega\to\mathbb{R}^2$ via $\varepsilon_{ij}=\tfrac{1}{2}(\partial_j u_{d,i}+\partial_i u_{d,j})$ must satisfy the Saint-Venant compatibility condition. In 2D this collapses to a single scalar equation:
+\begin{equation}
+\partial_y^2\varepsilon_{xx} \;+\; \partial_x^2\varepsilon_{yy} \;-\; 2\,\partial_x\partial_y\varepsilon_{xy} \;=\; 0 .
+\label{eq:compat}
+\end{equation}
+Compatibility is independent of material parameters. In the absence of eigenstrain, plasticity, dislocations, phase transformations, and other incompatible sources, violation of this condition indicates that the strain field cannot be generated by a single-valued continuous displacement field.
+
+\subsubsection{Effect of priors on the inverse problem}
+The equilibrium and compatibility penalties discourage strain fields that fit the sampled pixels but violate the imposed mechanical constraints. They restrict the fit between measurements, although they do not guarantee a unique reconstruction. Their benefit depends on sampling density and on how well the constitutive model describes the specimen~\citep{Karniadakis2021,Cuomo2022}.
+
+%----------------------------------------------------------------------
+\subsection{Architectural requirements imposed by the priors}
+\label{sec:requirements}
+%----------------------------------------------------------------------
+Eqs.~(\ref{eq:equilibrium})--(\ref{eq:compat}) motivate the five design choices used here for the network \emph{ansatz} $f_{\boldsymbol{\phi}}$ that represents $\hat{\mathbf{u}}$.
+
+\paragraph{Requirement 1: a coordinate-based implicit \emph{ansatz}.}
+The priors must be evaluated at arbitrary $\mathbf{x}\in\Omega$, not only on the acquisition grid $\Omega_h$, because the samples in $\mathcal{S}$ in general do not respect any regular spacing. A discretized representation (a CNN over $\Omega_h$, a U-Net, a transformer over patches) cannot evaluate the PDE residual outside its grid. We therefore parameterize $\hat{\mathbf{u}}$ as an implicit neural field
+\begin{equation}
+\hat{\mathbf{u}}(\mathbf{x}) = f_{\boldsymbol{\phi}}(\mathbf{x})
+= \bigl[
+\hat{\varepsilon}_{xx},
+\hat{\varepsilon}_{yy},
+\hat{\varepsilon}_{xy}
+\bigr]^\top(\mathbf{x})
+\label{eq:ansatz}
+\end{equation}
+
+
+a fully connected network mapping a continuous coordinate to the three strain components, with shared parameters $\boldsymbol{\phi}$. The \emph{ansatz} is meshless, smoothly differentiable, and globally parameterized, so any inductive bias introduced at one point in $\Omega$ regularizes the prediction throughout.
+
+\paragraph{Requirement 2: non-vanishing second derivatives.}
+Compatibility (Eq.~\ref{eq:compat}) is second-order in the strain. ReLU networks have piecewise-zero second derivatives, while saturating activations (tanh, sigmoid) have second derivatives that vanish over wide regions of input space~\citep{Krishnapriyan2021}. These properties can make second-derivative penalties uninformative or difficult to optimize. We use sine activations (SIREN)~\citep{Sitzmann2020}, whose second derivatives are not identically zero on intervals, although they vanish at individual points. Fourier-feature networks~\citep{Tancik2020} also use sinusoidal coordinate encodings; their suitability depends on the subsequent network.
+
+\paragraph{Requirement 3: residual scale normalization, frozen after warmup.}
+The data term is an $\mathcal{O}(1)$ MSE on standardized fields, whereas the physics residuals involve first and second spatial derivatives and differ from it by orders of magnitude, by an amount that depends on the units and on the feature scale. With fixed weights on the order of 0.1 and unnormalized residuals, the physics gradient overwhelms the data gradient, causing the optimizer to settle on the trivial solution of the PDE residuals, namely a spatially uniform field with no strain. We resolve this by dividing each residual by a running estimate of its own magnitude (an exponential moving average accumulated over the first $200$ optimizer steps) and then \emph{freezing} that estimate. The freeze is needed because a continuously updated normalizer keeps the physics pull at a constant magnitude no matter how small the residual becomes, which is equivalent to minimizing $\log\mathcal{L}$, and once the data term plateaus it gradually steers any sufficiently long optimization towards the strain free solution. A frozen normalizer instead turns the physics term into a fixed-scale penalty whose pull decays as the residual shrinks.
+
+\paragraph{Requirement 4: a physics-weight ramp.}
+Even correctly normalized, physics gradients dominate early in training, when $f_{\boldsymbol{\phi}}$ is far from any admissible solution, and stall optimization~\citep{Wang2021Pathology,Wang2022}. We therefore additionally ramp the physics weight exponentially in time (Section~\ref{sec:loss}). This is standard PINN practice and matters most when the loss includes second derivatives, because second-derivative gradients have larger condition number than first-derivative gradients.
+
+\paragraph{Requirement 5: adaptive collocation refinement.}
+Uniformly sampled collocation points waste computation on regions where the PDE is already satisfied. Residual-based adaptive refinement (RAR)~\citep{McClenny2020,Wu2023} concentrates collocation density on regions of large physics residual (boundaries, high-gradient features). Because the compatibility residual contains second spatial derivatives of strain, high-gradient features and their boundaries can carry disproportionately large residuals and are systematically underrepresented by uniform collocation on $\Omega$. As a result, uniform-collocation PINNs leave a large share of the residual on feature boundaries. The results reported in this article use uniform random collocation only (Section~\ref{sec:training}).
+
+We now make each of these five choices concrete in the next two subsections.
+
+%----------------------------------------------------------------------
+\subsection{Loss formulation and automatic differentiation}
+\label{sec:loss}
+%----------------------------------------------------------------------
+\subsubsection{Data term}
+With $\mathcal{S}$ the set of sampled probe positions and $\mathcal{M}_i\in\{0,1\}$ the valid-pixel mask, the data loss is a masked MSE:
+\begin{equation}
+\mathcal{L}_{\text{data}}(\boldsymbol{\phi}) \;=\; \frac{1}{|\mathcal{S}|}\sum_{i\in\mathcal{S}}\mathcal{M}_i\;\bigl\|f_{\boldsymbol{\phi}}(\mathbf{x}_i)-\mathbf{u}_i^{\text{meas}}\bigr\|_2^2 .
+\label{eq:ldata}
+\end{equation}
+
+\subsubsection{Physics terms via autodiff}
+Let $\mathcal{C}=\{\mathbf{x}_j\}_{j=1}^{N_c}\subset\Omega$ be a set of $N_c$ collocation points, resampled uniformly at random at every training step. The equilibrium and compatibility residuals are
+\begin{align}
+\mathcal{L}_{\text{equil}}(\boldsymbol{\phi}) &= \frac{1}{N_c}\sum_{j=1}^{N_c}\Bigl[\bigl(\partial_x\sigma_{xx}+\partial_y\sigma_{xy}\bigr)^{2}+\bigl(\partial_x\sigma_{xy}+\partial_y\sigma_{yy}\bigr)^{2}\Bigr]_{\mathbf{x}_j}, \label{eq:lequil}\\[2pt]
+\mathcal{L}_{\text{compat}}(\boldsymbol{\phi}) &= \frac{1}{N_c}\sum_{j=1}^{N_c}\bigl(\partial_y^2\varepsilon_{xx}+\partial_x^2\varepsilon_{yy}-2\,\partial_x\partial_y\varepsilon_{xy}\bigr)^{2}_{\mathbf{x}_j}, \label{eq:lcompat}
+\end{align}
+
+with all strains and stresses evaluated through $f_{\boldsymbol{\phi}}(\mathbf{x}_j)$ and Eq.~(\ref{eq:hooke}). The required spatial derivatives are evaluated by reverse-mode automatic differentiation of $f_{\boldsymbol{\phi}}$ with respect to its input coordinate~\citep{Paszke2019}. No finite-difference stencil is used for these training residuals. The derivatives can be evaluated at arbitrary $\mathbf{x}\in\Omega$, subject to numerical precision and the approximation error of the fitted field. This constitutes the mechanical benefit of adopting the implicit neural field \emph{ansatz} instead of a discretized representation. The physics loss costs $\mathcal{O}(N_c)$ per optimizer step and parallelizes on a single GPU; we use $N_c=2{,}000$ fresh points per step. The residuals are formed on the strains in physical units, after undoing the standardization of the network outputs, with derivatives taken with respect to physical coordinates and the stress divided by $E/(1-\nu^2)$.
+
+\subsubsection{Composite objective}
+The total loss combines the data term with \emph{scale-normalized} physics residuals under an exponential weight ramp:
+\begin{equation}
+\label{eq:total}
+\begin{aligned}
+\mathcal{L}_{\text{total}}(\boldsymbol{\phi},t)
+&= \lambda_{\text{data}}\mathcal{L}_{\text{data}}
++ \lambda_{\text{phys}}(t)\Bigl[
+\alpha_{\text{eq}}\frac{\mathcal{L}_{\text{equil}}}{s_{\text{eq}}}
++ \alpha_{\text{co}}\frac{\mathcal{L}_{\text{compat}}}{s_{\text{co}}}
+\Bigr], \\
+\lambda_{\text{phys}}(t)
+&= \lambda_{\text{phys}}^{\max}\bigl(1-e^{-t/\tau}\bigr).
+\end{aligned}
+\end{equation}
+
+
+where $s_{\text{eq}},s_{\text{co}}$ are exponential moving averages ($\beta=0.99$) of the respective residuals, accumulated over the first $t_{\text{w}}=200$ optimizer steps and frozen thereafter (Requirement~3). Hyperparameters are $\lambda_{\text{data}}=1.0$, $\alpha_{\text{eq}}=\alpha_{\text{co}}=0.1$, and $\tau=500$\,epochs; the maximum physics weight $\lambda_{\text{phys}}^{\max}$ is selected as described below. The normalization makes the physics gradients commensurate with the data gradient regardless of the raw residual magnitude; the freeze prevents the log-loss collapse described in Section~\ref{sec:requirements}; and the ramp lets the network fit the data first and then progressively enforces the PDE constraints, stabilizing training when the loss includes second derivatives~\citep{Wang2022}.
+
+\subsubsection{Selection of the physics weight}
+\label{sec:selection}
+The elastic prior is approximate for most specimens, and the weight at which it stops helping depends on the specimen, the noise, and the number of acquired points. We therefore do not fix $\lambda_{\text{phys}}^{\max}$. Before training, $10\%$ of the acquired points are set aside as a validation set. The network is trained once for each candidate weight $\lambda_{\text{phys}}^{\max}\in\{0,\,0.03,\,0.1,\,0.3,\,1,\,3\}$, and the model with the lowest data loss on the validation set is kept. The candidate $\lambda_{\text{phys}}^{\max}=0$ is the data-only network, so the procedure can switch the prior off. The validation loss contains no physics term and uses acquired points only; no dense reference map enters the choice. The cost is six trainings per reconstruction.
+
+%----------------------------------------------------------------------
+\subsection{Training protocol, adaptive refinement and Bayesian extensions}
+\label{sec:training}
+%----------------------------------------------------------------------
+Training uses Adam~\citep{Kingma2015} with initial learning rate $10^{-3}$, exponential decay $\gamma=0.95$ every $500$ epochs, global-norm gradient clipping at $1.0$, and a maximum of $5{,}000$ epochs. The gradient is computed from $90\%$ of the acquired points; the remaining $10\%$ form the validation set of Section~\ref{sec:selection}. Early stopping monitors the validation loss with patience $300$, and the checkpoint with the lowest validation loss is restored before reporting reconstructions and evaluation metrics. Each strain component is standardized with the mean and standard deviation of the points used for the gradient, so no statistic of the unacquired pixels enters training.
+
+\paragraph{Residual-based adaptive refinement.}
+Residual-based refinement scores candidate points by equilibrium residual and appends the highest-scoring ones to a persistent collocation pool~\citep{McClenny2020,Wu2023}. In an earlier single-mask run with this stage enabled, the restored best-validation checkpoints preceded the first refinement event at every sampling fraction, so that run gave no evidence of a benefit. The stage is disabled in the study reported here, which uses uniform random collocation throughout.
+
+\paragraph{Bayesian variants.}
+A point estimate $f_{\hat{\boldsymbol{\phi}}}$ from a single run does not quantify the epistemic uncertainty induced by sparse data and a non-convex landscape. Two complementary posterior schemes apply to the architecture above, but sine networks impose specific design rules that we found necessary for either scheme to train at all. (i) Monte Carlo dropout~\citep{GalGhahramani2016}: dropout is left active at inference, $T$ stochastic forward passes are averaged, and their empirical variance is reported per pixel. Because perturbations are amplified by $\omega_0$ at every subsequent sine layer, aggressive dropout ($p=0.1$ after every layer) scrambles the phase structure and prevents learning; we use $p=0.05$ on the hidden activations only, with the first sine layer left deterministic. (ii) Mean-field variational inference~\citep{Blundell2015,Yang2021BPINN}: each weight is modeled as an independent Gaussian $\mathcal{N}(\mu_k,\sigma_k^2)$, trained by minimizing the evidence lower bound with the reparameterization trick, with $T$ posterior samples drawn at inference. Here the prior scale decides whether training works: a generic prior ($\sigma_{\text{prior}}=0.1$) exceeds the SIREN weight scale $\sqrt{6/d_\ell}/\omega_0$ by more than an order of magnitude, and the KL term increases the weight noise until the network output becomes pure noise. We match the prior of each layer to its initialization scale and initialize the posterior noise well below it ($\sigma_k\approx10^{-4}$). Both variants are trained with the same normalized, ramped composite loss of Eq.~(\ref{eq:total}) and produce per-pixel mean and standard-deviation maps without retraining the deterministic model. The Bayesian models reported here use the fit points, standardization, and residual units of the deterministic study, the physics weight selected for the deterministic network on the same mask, and $3{,}000$ epochs without early stopping.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{fig_siren_schematic.png}
+\caption{SIREN backbone used for the reconstruction (Section~\ref{sec:siren}). A coordinate query $(x,y)\in[0,1]^2$ passes through sine layers of width $128$ (Eq.~(\ref{eq:siren}), $\omega_0=30$) and a final linear head returns the strain components $(\hat\varepsilon_{xx},\hat\varepsilon_{yy},\hat\varepsilon_{xy})$; the schematic also shows an orientation output $\hat\theta$ from an earlier four-output version of the head, which the reported networks do not have. The tiles above the layers illustrate the learned representation: first-layer neurons are plane-wave gratings $\sin(\omega_0(\mathbf{w}\cdot\mathbf{x})+b)$ whose orientation and frequency are set by the weights, and successive layers compose them into progressively structured interference patterns that converge on the chevron strain motif of the specimen (tiles are schematic renderings of this progression).}
+\label{fig:arch}
+\end{figure*}
+
+
+The following subsections give the specific realization of this architecture used in the study. The chosen backbone is a sine-activated residual network (SIREN); the worked example is a single experimental 4D-STEM strain map. We evaluate reconstruction on this dataset rather than draw new conclusions about the material. Application to other materials would require checking the constitutive model and training settings.
+
+%----------------------------------------------------------------------
+\subsection{SIREN backbone}
+\label{sec:siren}
+\label{sec:impl}
+%----------------------------------------------------------------------
+Each hidden layer of the SIREN backbone implements
+\begin{equation}
+\mathbf{h}_{\ell+1} \;=\; \sin(\omega_0\,\mathbf{W}_\ell\mathbf{h}_\ell + \mathbf{b}_\ell),
+\label{eq:siren}
+\end{equation}
+with frequency parameter $\omega_0$ governing spectral bandwidth. The choice of Eq.~(\ref{eq:siren}) is dictated by requirement 2 of Section~\ref{sec:requirements}: $\sin$ is $C^\infty$, so $f_{\boldsymbol{\phi}}$ is $C^\infty$; second-order spatial derivatives are evaluable to machine precision with no saturation. Three properties of Eq.~(\ref{eq:siren}) carry over directly to strain reconstruction.
+
+First, the frequency parameter $\omega_0$ sets a preferred band of representable functions, and its choice is not free. With coordinates normalized to the unit square, $\omega_0=30$ (the value recommended by \citet{Sitzmann2020}) resolves the $\sim1$--$30$ pixel features of the strain map; we verified that $\omega_0=1$ renders the network too smooth to fit the data at any sampling fraction ($R^2\leq0.05$), while $\omega_0=60$ destabilizes optimization entirely. Second, the variance-preserving initialization of \citet{Sitzmann2020}, in which weights are drawn from $\mathcal{U}(-\sqrt{6/d_\ell}/\omega_0,\,+\sqrt{6/d_\ell}/\omega_0)$ for hidden layers of width $d_\ell$, keeps the activation distribution stationary across depth and avoids the gradient-collapse pathology of naive deep sine networks. Third, residual skip connections~\citep{He2016} every two layers further stabilize second-derivative backpropagation.
+
+We use an input sine layer $\mathbb{R}^{2}\!\to\!\mathbb{R}^{128}$ followed by four hidden sine layers of width $d_\ell=128$, $\omega_0=30$, a linear skip projection entering the third hidden layer, and a final linear head $\mathbb{R}^{d_L}\to\mathbb{R}^3$ with no activation, allowing unrestricted sign on every component of $\mathbf{u}$. Figure~\ref{fig:arch} summarizes the backbone and the layer-by-layer construction of the field. The total parameter count is $83{,}331$. These hyperparameters were fixed once and held constant across all experiments below. (Wider variants are learning-rate fragile: $d_\ell=256$ diverges at the default $10^{-3}$ and requires $\sim5\times10^{-4}$, without improving accuracy.)
+
+%----------------------------------------------------------------------
+\subsection{Example specimen and dataset}
+\label{sec:specimen}
+%----------------------------------------------------------------------
+The test dataset is a 4D-STEM strain map of the IV--VI high-entropy thermoelectric compound PbGeSnSe$_{1.5}$Te$_{1.5}$, from the domain-structure study of \citet{liu2024}, exhibiting extended chevron-shaped strain bands associated with its ferroelastic domain structure. The 4D-STEM data were recorded on an aberration-corrected STEM with a pixelated direct electron detector, and Bragg-disk positions were extracted by a standard cross-correlation template and converted to the 2D strain tensor in the standard way~\citep{Padgett2020,Savitzky2021}. The dataset is a $180\times400 = 72{,}000$ pixel grid ($17.9$\,nm/pixel) with all pixels passing Bragg-disk validity; the measured channels are $(\varepsilon_{xx},\varepsilon_{yy},\varepsilon_{xy})$. The strain tensor was computed with py4DSTEM from two fitted lattice vectors relative to their median over the scan; $\varepsilon_{xy}$ is the symmetrized off-diagonal component (tensor shear, not engineering shear). The components are expressed in the detector frame. The rotation between detector and scan axes was not calibrated for this dataset, and the components are used as exported (see Limitations). 
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\linewidth]{rerun_raw_data.png}
+\caption{Experimental 4D-STEM strain map ($180\times400$ pixels, all valid) used as the worked example. (a--c) The three measured strain channels $\varepsilon_{xx}$, $\varepsilon_{yy}$, and $\varepsilon_{xy}$; color limits are the 1st and 99th percentiles. (d) The derived angle $\theta$. Chevron-shaped strain bands are superposed on pixel-scale measurement noise ($\sim3\%$ of the $\varepsilon_{xx}$ variance). Scale bars are 1\,\textmu m.}
+\label{fig:raw}
+\end{figure}
+
+The empirical ranges are $\varepsilon_{xx}\in[-0.24,\,0.14]$, $\varepsilon_{yy}\in[-0.37,\,0.28]$ and $\varepsilon_{xy}\in[-0.13,\,0.20]$. A $3\times3$ median-filter decomposition of $\varepsilon_{xx}$ attributes $\sim97\%$ of the field variance to spatially extended structure and $\sim3\%$ to pixel-scale measurement noise, which bounds the achievable $R^2$ against the raw reference at $\approx0.97$. The physics terms use isotropic plane-stress elasticity with representative constants $E=150$\,GPa and $\nu=0.27$. Under the scale normalization of Eq.~(\ref{eq:total}), the common multiplicative modulus factor cancels from the training objective; consequently, the effective Poisson-ratio dependence, rather than the absolute value of $E$, governs the equilibrium prior. Plane stress is adopted as an effective thin-foil approximation. For specimens whose geometry or material symmetry warrants it, the equilibrium residual can instead use plane strain, anisotropic elasticity, spatially heterogeneous elastic parameters, or an eigenstrain-augmented constitutive closure.
+
+Figure~\ref{fig:raw} presents the three measured strain components and the derived angle. The strain bands and pixel-scale noise allow us to examine how sampling density affects reconstruction of spatial structure. This single dataset does not establish generalization to other specimens.
+
+%----------------------------------------------------------------------
+\subsection{Sparse sampling protocol}
+\label{sec:sampling}
+%----------------------------------------------------------------------
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{Fig/study_sampling.png}
+\caption{(a--f) Retained probe positions (black) for the six sampling fractions, overlaid on the reference $\varepsilon_{xx}$ map (first of the five masks). (g) MAE of $\varepsilon_{xx}$ at unacquired pixels as a function of the physics weight, relative to the data-only network ($\lambda_{\text{phys}}^{\max}=0$) at the same sampling fraction; bars are $95\%$ intervals across masks. (h) Physics weight selected by validation loss; the number in each cell counts fits out of the $15$ (five masks, three initializations) at that sampling fraction.}
+\label{fig:sampling}
+\end{figure}
+
+To emulate dose-reduced acquisition we subsampled the full map uniformly at random to retain a fraction $f\in\{1\%,5\%,10\%,25\%,50\%,75\%\}$ of the valid pixels ($720$, $3{,}600$, $7{,}200$, $18{,}000$, $36{,}000$ and $54{,}000$ probe positions). Each fraction was drawn five times with independent seeds (Fig.~\ref{fig:sampling}a--f shows the first mask), and every network was trained from three initializations per mask, giving $15$ fits per fraction and candidate weight.
+
+Five alternatives were evaluated on the same masks. Compressed sensing (CS) uses iterative soft thresholding of db4 wavelet coefficients. Gaussian-process (GP) regression uses a Mat\'ern-$3/2$ kernel with a white-noise term on standardized targets, per component; its hyperparameters are estimated by marginal likelihood on at most $1{,}500$ acquired points, and the posterior mean is then conditioned either on those points only, as in the preprint, or on all acquired points by a dense Cholesky factorization. This kernel is isotropic in coordinates scaled to the unit square. A third GP uses an anisotropic kernel, because the strain bands have preferred directions: the kernel has two length scales along axes rotated by an angle, which is chosen for each component from six values between $0^\circ$ and $75^\circ$ by marginal likelihood on the same $1{,}500$ points, and the posterior mean is conditioned on all acquired points. The data-only network is the SIREN with $\lambda_{\text{phys}}^{\max}=0$, and the fixed-weight PINN uses $\lambda_{\text{phys}}^{\max}=1$. Both networks are also candidates of the selection in Section~\ref{sec:selection}.
+
+%----------------------------------------------------------------------
+\subsection{Synthetic benchmarks}
+\label{sec:synthetic-field}
+%----------------------------------------------------------------------
+The experimental map cannot show how the method behaves when its prior is correct, because the measured strain is not a homogeneous elastic field (see Limitations). We therefore repeated the study on two synthetic fields on the same $180\times400$ grid, described in Supplementary Note~1. The first is derived from an Airy stress function, so that equilibrium and compatibility hold exactly. The second adds chevron bands with a fixed uniaxial strain jump to the first, so that the prior fails at the band walls. Independent Gaussian noise is added to each component at $3\%$ of the variance of the noisy map, the share estimated for the experiment, and for the first field also at $30\%$. Reconstructions are scored against the noise-free field at unacquired pixels, with the same five masks; the weight selection uses one initialization per mask.
+
+%----------------------------------------------------------------------
+\subsection{Evaluation metrics}
+\label{sec:metrics}
+%----------------------------------------------------------------------
+For each strain component we report the mean absolute error (MAE), the root-mean-square error (RMSE), and the coefficient of determination $R^{2}=1-\text{SS}_{\text{res}}/\text{SS}_{\text{tot}}$, computed against the measured map at the pixels that were \emph{not} acquired. Each sampling fraction is repeated with five independent random masks, and each network is trained from three random initializations per mask. Scores are averaged over the initializations within a mask, and we report the mean over the five masks with the half-width of its $95\%$ confidence interval (Student's $t$, four degrees of freedom). Differences between two methods are computed mask by mask and summarized in the same way. We also report two physics-consistency metrics:
+\begin{equation}
+\mathcal{R}_{\text{equil}} \;=\; \sqrt{\mathcal{L}_{\text{equil}}(\hat{\boldsymbol{\phi}})},\qquad
+\mathcal{R}_{\text{compat}} \;=\; \sqrt{\mathcal{L}_{\text{compat}}(\hat{\boldsymbol{\phi}})},
+\end{equation}
+each evaluated on the reconstructed pixel grid with central finite differences, so that networks and non-network baselines are scored by the same operator. They quantify consistency with the imposed equilibrium and compatibility constraints independently of how well the reconstruction fits the possibly noisy data.
+
+%======================================================================
+\section{Results}
+\label{sec:results}
+%======================================================================
+
+%----------------------------------------------------------------------
+\subsection{Selected physics weight}
+%----------------------------------------------------------------------
+Figure~\ref{fig:sampling}(g) shows how the error depends on the physics weight. At $1\%$ sampling every nonzero weight lowers the MAE, by $12$--$13\%$ for weights of $0.1$ and above. At $5\%$ and $10\%$ the error is lowest for weights between $0.03$ and $0.3$ and returns to the data-only level, or above it, at the largest weights. From $25\%$ sampling only the smallest weight helps, and at $75\%$ no weight does. The weight chosen by validation loss follows the same trend (Fig.~\ref{fig:sampling}h): $0.1$--$0.3$ in most fits at $1$--$10\%$ sampling, $0.03$ in $14$ of $15$ fits at $25\%$ and at $50\%$, and zero in $14$ of $15$ fits at $75\%$. The validation points therefore identify, without access to the unacquired pixels, how much of the prior the data support. The fixed weight $\lambda_{\text{phys}}^{\max}=1$ used in the preprint is selected in only $2$ of the $90$ fits.
+
+%----------------------------------------------------------------------
+\subsection{Reconstructed strain tensor}
+%----------------------------------------------------------------------
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{Fig/study_pred_exx.png}
+\caption{PINN reconstructions of $\varepsilon_{xx}$ at the six sampling fractions (a--f), for the first mask and first initialization, with the physics weight selected by validation loss given in each title. The chevron strain bands are recovered from $10\%$ of the probe positions, and finer structure is restored as sampling increases. Panel titles report $R^2$ and MAE at the unacquired pixels.}
+\label{fig:pred_exx}
+\end{figure*}
+
+Figure~\ref{fig:pred_exx} shows the reconstructed $\varepsilon_{xx}$ field at each sampling fraction for one mask. The chevron strain-band morphology is recovered from sparse data: at $10\%$ sampling ($7{,}200$ probes, corresponding to an approximately tenfold reduction in nominal probe-dose budget at fixed current and dwell time) the bands are reproduced with the correct sign, magnitude and geometry. At $5\%$ the main bands are present with ragged edges, and $720$ probes ($1\%$) recover the large-scale strain distribution and the strongest bands only. Finer structure is restored as sampling increases up to $75\%$. The $\varepsilon_{yy}$ and $\varepsilon_{xy}$ reconstructions follow the same progression (Supplementary Figs.~S1--S2).
+
+%----------------------------------------------------------------------
+\subsection{Quantitative metrics}
+%----------------------------------------------------------------------
+Table~\ref{tab:metrics} reports the PINN with the selected weight, and Table~\ref{tab:methods} and Fig.~\ref{fig:metrics} compare it with the alternatives. The $R^2$ of $\varepsilon_{xx}$ at unacquired pixels rises from $0.48\pm0.07$ at $1\%$ sampling to $0.77\pm0.01$ at $5\%$, $0.86\pm0.01$ at $10\%$, and $0.951\pm0.001$ at $75\%$, and the MAE falls from $2.7\times10^{-2}$ to $0.86\times10^{-2}$. The $\varepsilon_{yy}$ and $\varepsilon_{xy}$ components reach $R^2=0.91$ and $0.88$ at $10\%$ and $0.97$ at $75\%$ (Supplementary Table~S1). The scatter across masks is largest at $1\%$ sampling, where the $95\%$ interval of the MAE is $\pm6\%$ of its value, and is $1$--$2\%$ from $5\%$ upwards.
+
+Against the data-only network, the selected PINN has lower $\varepsilon_{xx}$ MAE by $12\pm3\%$, $8\pm2\%$, $12\pm2\%$, $9\pm1\%$, and $4\pm2\%$ at $1$, $5$, $10$, $25$, and $50\%$ sampling, and the two coincide at $75\%$, where the selection returns the data-only network. For $\varepsilon_{yy}$ and $\varepsilon_{xy}$ the reductions are $5$--$18\%$ up to $25\%$ sampling and within $\pm1.5\%$ of zero above it (Supplementary Table~S2). Against the fixed weight $\lambda_{\text{phys}}^{\max}=1$, the selection makes no difference at $1\%$ and lowers the MAE by $4\pm1\%$ at $5\%$, $10\pm1\%$ at $10\%$, and $23$--$37\%$ at $25$--$75\%$. The fixed-weight PINN is more accurate than the data-only network only up to $10\%$ sampling; from $25\%$ its $\varepsilon_{xx}$ MAE is $18$--$59\%$ higher.
+
+Against compressed sensing the selected PINN has $34$--$48\%$ lower MAE at every sampling fraction. The comparison with the Gaussian process depends on how the GP is conditioned. The GP restricted to $1{,}500$ points stops improving at $5\%$ sampling, and the PINN's MAE is $20$--$61\%$ lower from there on. The GP conditioned on all acquired points is a stronger baseline: at $1\%$ sampling its MAE is $5\pm3\%$ lower than the PINN's, at $5\%$ the two are indistinguishable ($0.2\pm1.8\%$), and the PINN is lower by $6\pm4\%$ at $10\%$ and by $10$--$13\%$ at $25$--$75\%$. For $\varepsilon_{yy}$ the PINN and this GP are not distinguishable except at $50\%$ sampling, where the PINN is lower by $8\pm5\%$; for $\varepsilon_{xy}$ the GP is lower by $5\pm4\%$ at $1\%$ and the PINN is lower by $11$--$17\%$ from $25\%$ (Supplementary Table~S2).
+
+The anisotropic kernel makes the GP stronger again (Table~\ref{tab:methods}, Supplementary Table~S10). It lowers the GP's $\varepsilon_{xx}$ MAE by $2$--$4\%$ at $1$--$25\%$ sampling and does not lower it at $50$--$75\%$; for $\varepsilon_{yy}$ the reduction is $2$--$17\%$ and grows with sampling. Against this GP the PINN's $\varepsilon_{xx}$ MAE is higher by $7\pm4\%$ at $1\%$ sampling and by $3\pm1\%$ at $5\%$, not distinguishable at $10\%$ ($2\pm4\%$ lower), and lower by $9\pm5\%$, $15\pm4\%$, and $13\pm5\%$ at $25\%$, $50\%$, and $75\%$. For $\varepsilon_{yy}$ the PINN is not more accurate at any sampling fraction: its MAE is higher by $5$--$11\%$ at $1$--$10\%$ and by $9\pm7\%$ at $75\%$, and the two are not distinguishable at $25\%$ and $50\%$. For $\varepsilon_{xy}$ the GP is ahead by $7\pm5\%$ and $4\pm3\%$ at $1\%$ and $5\%$, and the PINN is lower by $7$--$8\%$ from $25\%$, an interval that excludes zero at $25\%$ and $50\%$ only. The selected angle varies between masks, and the ratio of the two length scales is $1.3$--$1.8$. The spatial error maps in Fig.~\ref{fig:errors} show that the error at moderate-to-dense sampling is concentrated on pixel-scale noise and the sharpest band edges. The $\varepsilon_{yy}$ and $\varepsilon_{xy}$ error maps show the same pattern (Supplementary Figs.~S3--S4).
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{Fig/study_error_exx.png}
+\caption{Absolute-error heatmaps for $\varepsilon_{xx}$ at the six sampling fractions (a--f), for the reconstructions of Fig.~\ref{fig:pred_exx}. Titles give the MAE at unacquired pixels. From $\sim10\%$ sampling the error is concentrated on pixel-scale noise and the sharpest band edges.}
+\label{fig:errors}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{Fig/study_metrics.png}
+\caption{Reconstruction metrics versus sampling fraction on the experimental map, at unacquired pixels. (a--c) MAE of $\varepsilon_{xx}$, $\varepsilon_{yy}$, and $\varepsilon_{xy}$ for compressed sensing, the Gaussian process conditioned on $1{,}500$ points, on all acquired points, and on all acquired points with the anisotropic kernel, the data-only network, the PINN with $\lambda_{\text{phys}}^{\max}=1$, and the PINN with the selected weight. (d) $R^2$ of $\varepsilon_{xx}$. (e, f) Equilibrium and compatibility residuals of the reconstructions; the dotted line is the measured map. Points are means over five masks and bars are $95\%$ intervals.}
+\label{fig:metrics}
+\end{figure}
+
+\begin{table*}[t]
+\caption{PINN with the physics weight selected by validation loss, on the experimental map. Scores are at unacquired pixels: mean over five masks $\pm$ half-width of the $95\%$ interval, with three initializations averaged within each mask. The selected-weight column lists each chosen value with the number of fits, out of $15$, that chose it. MAE is in units of $10^{-2}$ strain.}
+\label{tab:metrics}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\toprule
+$f$ & \# pts & Selected $\lambda_{\text{phys}}^{\max}$ (fits) & $R^2(\varepsilon_{xx})$ & MAE($\varepsilon_{xx}$) & MAE($\varepsilon_{yy}$) & MAE($\varepsilon_{xy}$) \\
+\midrule
+% generated by benchmarks/journal_assets_from_study.py (tables/selected.tex)
+1\% & 720 & 0.03 (1), 0.1 (7), 0.3 (5), 1 (2) & $0.481\pm0.065$ & $2.73\pm0.15$ & $4.74\pm0.28$ & $2.65\pm0.17$ \\
+5\% & 3,600 & 0.03 (2), 0.1 (7), 0.3 (6) & $0.771\pm0.008$ & $1.78\pm0.03$ & $2.91\pm0.06$ & $1.72\pm0.02$ \\
+10\% & 7,200 & 0.03 (1), 0.1 (11), 0.3 (3) & $0.857\pm0.008$ & $1.43\pm0.03$ & $2.33\pm0.04$ & $1.38\pm0.03$ \\
+25\% & 18,000 & 0.03 (14), 0.1 (1) & $0.918\pm0.001$ & $1.10\pm0.01$ & $1.73\pm0.02$ & $1.03\pm0.01$ \\
+50\% & 36,000 & 0 (1), 0.03 (14) & $0.944\pm0.002$ & $0.92\pm0.01$ & $1.44\pm0.01$ & $0.85\pm0.00$ \\
+75\% & 54,000 & 0 (14), 0.03 (1) & $0.951\pm0.001$ & $0.86\pm0.01$ & $1.29\pm0.03$ & $0.77\pm0.01$ \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+\begin{table*}[t]
+\caption{MAE of $\varepsilon_{xx}$ at unacquired pixels on the experimental map, in units of $10^{-2}$ strain, for each method and sampling fraction (mean over five masks $\pm$ half-width of the $95\%$ interval). The first two GP rows differ only in the points on which the posterior mean is conditioned; the third also uses the anisotropic kernel.}
+\label{tab:methods}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep{\fill}}lcccccc@{}}
+\toprule
+Method & $1\%$ & $5\%$ & $10\%$ & $25\%$ & $50\%$ & $75\%$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_study.py (tables/methods_mae_exx.tex)
+CS & $4.15\pm0.00$ & $3.39\pm0.04$ & $2.58\pm0.03$ & $1.82\pm0.04$ & $1.55\pm0.13$ & $1.43\pm0.09$ \\
+GP (1,500 points) & $2.59\pm0.07$ & $2.22\pm0.02$ & $2.22\pm0.05$ & $2.20\pm0.03$ & $2.19\pm0.04$ & $2.21\pm0.04$ \\
+GP (all points) & $2.59\pm0.07$ & $1.78\pm0.05$ & $1.51\pm0.06$ & $1.24\pm0.06$ & $1.03\pm0.04$ & $1.00\pm0.05$ \\
+GP (all points, anisotropic) & $2.55\pm0.08$ & $1.72\pm0.04$ & $1.45\pm0.06$ & $1.20\pm0.06$ & $1.08\pm0.05$ & $1.00\pm0.06$ \\
+\midrule
+Data-only network & $3.11\pm0.09$ & $1.94\pm0.04$ & $1.62\pm0.02$ & $1.20\pm0.01$ & $0.96\pm0.00$ & $0.86\pm0.01$ \\
+PINN, $\lambda^{\max}_{\text{phys}}=1$ & $2.70\pm0.10$ & $1.85\pm0.02$ & $1.59\pm0.02$ & $1.42\pm0.01$ & $1.38\pm0.01$ & $1.37\pm0.02$ \\
+PINN, selected $\lambda^{\max}_{\text{phys}}$ & $2.73\pm0.15$ & $1.78\pm0.03$ & $1.43\pm0.03$ & $1.10\pm0.01$ & $0.92\pm0.01$ & $0.86\pm0.01$ \\
+\bottomrule
+\end{tabular*}
+\end{table*}
+
+%----------------------------------------------------------------------
+\subsection{Physics-consistency diagnostics}
+%----------------------------------------------------------------------
+Consistency with the imposed mechanical constraints is scored in physical units by evaluating $\mathcal{R}_\text{equil}$ and $\mathcal{R}_\text{compat}$ with central finite differences on the reconstructed $17.9$\,nm/pixel grid. The raw measured map itself carries $\mathcal{R}_\text{equil}=335$\,GPa\,$\mu$m$^{-1}$ and $\mathcal{R}_\text{compat}=54\,\mu$m$^{-2}$; pixel-scale noise and the band boundaries both contribute. The residuals of the selected PINN rise with sampling, from $124\pm19$\,GPa\,$\mu$m$^{-1}$ and $14\pm4\,\mu$m$^{-2}$ at $1\%$ to $215\pm9$ and $22\pm3$ at $10\%$ and $303\pm6$ and $40\pm3$ at $75\%$ (Fig.~\ref{fig:metrics}e,f), because the selected weight falls. Relative to the data-only network they are lower by factors of $1.7$ (equilibrium) and $2.1$ (compatibility) at $1\%$ sampling, $1.2$ and $1.9$ at $10\%$, and $1.05$ and $1.3$ at $50\%$, and equal at $75\%$. The fixed weight $\lambda_{\text{phys}}^{\max}=1$ gives lower residuals at every sampling fraction ($102$--$180$\,GPa\,$\mu$m$^{-1}$ and $9$--$14\,\mu$m$^{-2}$) together with the higher error reported above, and the GP conditioned on all points has lower residuals than the selected PINN throughout ($102$--$228$\,GPa\,$\mu$m$^{-1}$ and $6$--$25\,\mu$m$^{-2}$), as does the anisotropic GP ($92$--$251$\,GPa\,$\mu$m$^{-1}$ and $6$--$30\,\mu$m$^{-2}$). Low residuals therefore do not by themselves indicate an accurate reconstruction of this map (Supplementary Table~S1).
+
+%----------------------------------------------------------------------
+\subsection{Synthetic benchmarks}
+\label{sec:synthetic}
+%----------------------------------------------------------------------
+The two synthetic fields test the selection where the noise-free field is known (Supplementary Note~1, Supplementary Figs.~\ref{fig:synthetic} and~\ref{fig:walls}). With the prior exactly true, the physics term helps at every sampling fraction: the selected PINN has $63$--$74\%$ lower $\varepsilon_{xx}$ MAE than the data-only network at $3\%$ noise and $44$--$78\%$ lower at $30\%$ noise, and the selected weights lie between $0.3$ and $3$, above those selected on the experimental map. On the field with domain walls the weight behaves as it does on the experimental map. A weight of $1$ lowers the MAE relative to the data-only network by $9$--$23\%$ at $1$--$10\%$ sampling and raises it by $23$--$90\%$ at $25$--$75\%$; the selected weight is $0.1$ or $0.3$ in most fits up to $25\%$ sampling and $0$ or $0.03$ at $50$--$75\%$. The validation loss thus selects a strong prior where the prior holds and a weak one where it does not, and a prior that fails only at the walls is sufficient to produce the pattern seen in the experiment. The GP conditioned on all points is as accurate as the selected PINN or more accurate on both fields, except at $75\%$ sampling on the smooth field with $3\%$ noise, where the PINN's MAE is $29\pm19\%$ lower. On the field with domain walls the PINN's $\varepsilon_{xx}$ MAE is $14$--$22\%$ higher than the GP's at every sampling fraction.
+
+%----------------------------------------------------------------------
+\subsection{Bayesian epistemic uncertainty}
+%----------------------------------------------------------------------
+Figure~\ref{fig:uq} shows per-pixel epistemic uncertainty from MCD and MFVI at $10\%$ sampling ($T=150$ stochastic passes). Both variants were trained on the five masks of the deterministic study under the same protocol, each with the physics weight selected for the deterministic network on that mask ($0.1$ on three masks and $0.3$ on two), for $3{,}000$ epochs without early stopping. Both recover the chevron strain-band morphology in their posterior means. At unacquired pixels the MCD mean reaches $R^2=0.870\pm0.014$ for $\varepsilon_{xx}$ with an MAE of $(1.37\pm0.07)\times10^{-2}$, and the MFVI mean $R^2=0.858\pm0.011$ with $(1.43\pm0.05)\times10^{-2}$; neither differs from the deterministic network with the selected weight ($R^2=0.859\pm0.007$) by more than the scatter across masks (Supplementary Table~S6).
+
+Both uncertainty maps are spatially structured and concentrate on the strain bands and band edges, the high-gradient regions where the reconstruction error is also largest. The rank correlation between the predictive standard deviation and the absolute error at unacquired pixels is weak: Spearman $\rho=0.30\pm0.02$ for both variants and all three components. The standard deviations are also too small to serve as error bars. Their median for $\varepsilon_{xx}$ is $6.6\times10^{-3}$ (MCD) and $4.0\times10^{-3}$ (MFVI), against an MAE of $1.4\times10^{-2}$, and the absolute error is within one standard deviation at $35\pm3\%$ (MCD) and $21\pm4\%$ (MFVI) of the unacquired pixels and within two at $62\pm4\%$ and $39\pm7\%$, where a calibrated Gaussian predictive distribution would give $68\%$ and $95\%$. Part of this gap is expected, because the reference map contains measurement noise that an epistemic uncertainty does not represent. The maps therefore rank pixels by expected error only weakly and do not quantify it. They could serve as a target for adaptive acquisition, in which a follow-up sparse scan concentrates probes on the high-uncertainty regions identified after a first pass; this use remains to be tested. Supplementary Figs.~S5--S6 show the corresponding means and standard deviations for $\varepsilon_{yy}$ and $\varepsilon_{xy}$.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=\textwidth]{Fig/study_uq_exx.png}
+\caption{Bayesian epistemic-uncertainty maps for $\varepsilon_{xx}$ at $10\%$ sparse data (first mask, $\lambda_{\text{phys}}^{\max}=0.1$), $T=150$ stochastic forward passes. (a) Reference field. (b, c) Monte Carlo dropout mean and standard deviation. (d) Retained probe positions. (e, f) Mean-field variational-inference mean and standard deviation. Both posterior means recover the chevron strain bands; the uncertainty maps (in strain units) are spatially structured and concentrate on the bands and band edges.}
+\label{fig:uq}
+\end{figure*}
+
+%----------------------------------------------------------------------
+\subsection{Wall-clock cost}
+%----------------------------------------------------------------------
+For the reconstructions of Fig.~\ref{fig:pred_exx}, training stopped after $766$--$1{,}340$ epochs of the $5{,}000$-epoch budget, with the best-validation weights restored. With the physics terms the cost is $36$\,ms per epoch on Apple Silicon M-series MPS, dominated by second-order automatic differentiation, giving $28$--$48$\,s per model; the data-only network takes $7$\,ms per epoch. Selecting the weight requires six trainings, about $2$--$4$ minutes per reconstruction. Inference over the full $72{,}000$-pixel grid costs $\lesssim 1$\,s. The GP conditioned on all acquired points takes $6$\,s for the three components at $1\%$ sampling and $4$ minutes at $75\%$ on the CPU of the same machine, with a kernel matrix of $23$\,GB at $75\%$; its cost grows as the cube of the number of acquired points.
+
+%======================================================================
+\section{Discussion}
+%======================================================================
+
+\subsection{Interpretation of the PINN reconstruction}
+The reconstructions recover the chevron strain bands while smoothing some pixel-scale variation. Their error against the measured map decreases as sampling increases. Without an independent, lower-noise reference, we cannot determine whether each smoothed feature is measurement noise or genuine strain variation. The estimated noise contribution suggests a noise-limited $R^2$ near $0.97$; the selected PINN reaches $0.86$ at $10\%$ sampling and $0.95$ at $75\%$. At sparse sampling most of the discrepancy is therefore structure that the acquired points do not determine, and at $75\%$ the reconstruction approaches the noise limit.
+
+\subsection{Comparison with alternative sparse reconstructions, and when the physics prior helps}
+On the experimental map no method is the most accurate everywhere (Table~\ref{tab:methods}, Supplementary Tables~S2 and~S10). The selected PINN's margin over compressed sensing is large ($34$--$48\%$ lower MAE). Against a Gaussian process that uses all acquired points and an anisotropic kernel, the PINN has the lower $\varepsilon_{xx}$ MAE from $25\%$ sampling, by $9$--$15\%$, and a lower $\varepsilon_{xy}$ MAE at $25\%$ and $50\%$, by $7$--$8\%$. The two are equal in $\varepsilon_{xx}$ at $10\%$, the GP is ahead by $3$--$7\%$ at $1\%$ and $5\%$ in all components, and for $\varepsilon_{yy}$ the GP is as accurate as the PINN or more accurate at every sampling fraction. The larger margins over the GP reported in the preprint came from restricting the GP to $1{,}500$ points and to an isotropic kernel. On the synthetic fields the GP is as accurate as the PINN or more accurate with one exception at $75\%$ sampling, and it is ahead by $14$--$22\%$ at every sampling fraction on the field with domain walls. The PINN's advantage over the GP is therefore limited to two strain components of the experimental map at $25\%$ sampling and above, and we do not claim it in general. The GP's cost grows cubically with the number of acquired points, whereas the network's cost is nearly independent of the number of points; for maps of this size both are practical.
+
+The ablation relative to the data-only SIREN shows when the physics prior helps. On the experimental map a fixed weight improves accuracy only at sparse sampling: $\lambda_{\text{phys}}^{\max}=1$ lowers the $\varepsilon_{xx}$ MAE by $14\pm2\%$ at $1\%$ sampling, $5\pm2\%$ at $5\%$, and $2\pm1\%$ at $10\%$, and raises it by $18$--$59\%$ at $25$--$75\%$. On the synthetic field where the prior is exact, the same weight lowers the error at every sampling fraction (Supplementary Note~1). On the synthetic field with domain walls, where the prior fails only at the walls, the same weight helps up to $10\%$ sampling and hurts from $25\%$, as on the experimental map. The reversal on the experimental map is therefore a property of the specimen and not of the method, and constitutive-model mismatch at the band boundaries is sufficient to explain it. The measured lattice strain contains the spontaneous (transformation) eigenstrain associated with the domains~\citep{liu2024}, and the band-boundary test described under Limitations shows that the measured field is not compatible at one family of boundaries. Homogeneous isotropic equilibrium, Eq.~(\ref{eq:equilibrium}) with constant $(\lambda,\mu)$, is then only an approximate prior: a useful regularizer when data are too sparse to constrain the field, and a source of bias once they are not. Selecting the weight on held-out acquired points handles both regimes. It keeps a moderate weight at sparse sampling, reduces it as data accumulate, and removes the prior at $75\%$, so that the selected model is never less accurate than the data-only network beyond the scatter across masks. The size of the selected weight is also a diagnostic: a weight that falls toward zero as sampling increases indicates that the data contradict the imposed constitutive model, although it does not identify the physical cause.
+
+\subsection{Practical implications for 4D-STEM strain experiments}
+The retrospective experiment bears on the design of a sparse acquisition in three ways. First, under fixed probe current and dwell time, random retention of $10\%$ of probe positions reduces the nominal probe-dose budget approximately tenfold, and at that fraction the selected PINN and the anisotropic GP both reconstruct the chevron strain bands at the positions that were not measured, with an $\varepsilon_{xx}$ MAE of $1.4$--$1.5\times10^{-2}$ ($R^2=0.86$ for the PINN). Second, the choice between the two depends on the sampling fraction. At $10\%$ sampling and below the GP is as accurate or more accurate on this specimen and has no physics weight to select, so it is the simpler choice. From $25\%$ sampling the PINN with the selected weight is the more accurate for $\varepsilon_{xx}$ and $\varepsilon_{xy}$, where the dose saving is smaller. Third, because the weight is chosen from the acquired points, the selection does not require a dense scan of the same specimen, and the selected weight reports whether the data support the imposed constitutive model. On the synthetic field where the prior is exact the physics term lowers the network's error by more than half, so a constitutive model appropriate to the specimen may make the prior more useful than it is here; this was not tested on experimental data. The Bayesian uncertainty map is a candidate target for adaptive acquisition, in which a second-pass scan concentrates probes on the high-uncertainty regions identified after a first sparse pass; this strategy remains to be tested prospectively.
+
+\subsection{Limitations}
+The study has several limitations. First, the physics terms assume isotropic Hooke's law with constant elastic constants; the falling selected weight shows this is only approximate for the present domain-structured specimen, and strongly anisotropic, compositionally graded, or eigenstrained specimens require per-pixel, learnable, or eigenstrain-augmented constitutive closures~\citep{Tartakovsky2020,Henkes2022}. Second, the strain tensor is expressed in the detector frame, and the rotation between detector and scan axes was not calibrated for this dataset. The equilibrium and compatibility operators differentiate along the scan axes and assume that the two frames coincide; a rotation between them would misalign the tensor components with the derivatives. The reference map does not settle the question. Across the band boundaries the dominant strain jump is close to the same uniaxial tensor in both arms of the chevron. With the components as exported, the tangential part of the jump, which must vanish at a coherent boundary, is $1\%$ of the squared jump in one arm and $59\%$ in the other, and no rotation or handedness change brings both arms below $18\%$. The measured field is therefore not compatible at one family of boundaries in any frame, so for this specimen the compatibility term acts as a regularizer, not as a constraint the data satisfy. Third, the weight is chosen from six candidates at six times the training cost, and the validation set removes $10\%$ of the acquired points from the gradient; a continuous or cheaper selection rule was not tested. On the synthetic fields the selection used one initialization per mask, and on the smooth field at $30\%$ noise and $1\%$ sampling six candidates were too few: adding weights of $10$ and $30$ halved the error. Fourth, the GP hyperparameters are estimated on at most $1{,}500$ points and the kernel angle is taken from six values; the anisotropic kernel already removed the PINN's advantage at $10\%$ sampling, and a GP with a nonstationary kernel, a multi-output kernel, or hyperparameters fitted to all points could do better still. Fifth, the Bayesian variants give standard deviations that are too small to serve as error bars and correlate only weakly with the error; they were evaluated at $10\%$ sampling only, and no recalibration or aleatoric noise model was tested. Sixth, the synthetic field with domain walls is an idealization, with straight walls, one strain-jump tensor, and stationary noise; it reproduces the behavior of the physics weight on the experimental map but not the advantage of the PINN over the GP in $\varepsilon_{xx}$ at $25\%$ sampling and above, which remains unexplained. Seventh, discontinuous strain fields (cracks, grain boundaries, dislocation cores) violate the differentiability assumptions used by the smooth network representation; domain-decomposition PINNs and discontinuity-adapted architectures are active areas of research. Finally, the experimental evidence is one strain map, the masks are uniformly random, and the sparse data are subsampled from a dense scan; scan-compatible sampling patterns and a prospective sparse acquisition were not tested.
+
+\subsection{Extensions}
+
+The framework is portable to other 4D-STEM modalities by replacing the mechanical PDE residuals with modality-specific forward models and constraints. In ptychography, introduced by Hoppe as a phase-retrieval scheme~\citep{Hoppe1969a,Hoppe1969b,HoppeStrube1969}, the measurement model couples a scanned probe to a complex transmission function under coherent paraxial propagation; thin-object reconstructions use a multiplicative interaction model, while thick or strongly scattering specimens require multislice variants with alternating transmission and Fresnel propagation~\citep{RodenburgMaiden2019}. In differential phase contrast (DPC), the signal provides a projected in-plane field (or phase gradient) that can be integrated to obtain a scalar potential under appropriate electrostatic and projection assumptions, and whose divergence can be related to projected charge density through Gauss's law~\citep{Lubk2015,shibata2015imaging}. Three-dimensional tomographic strain reconstruction similarly inherits equilibrium and compatibility in volumetric form. Across these settings, physics-informed objectives can reduce dependence on large labeled training sets by embedding the relevant forward physics and constitutive constraints directly into the reconstruction loss.
+%======================================================================
+\section{Conclusion}
+%======================================================================
+We have examined when elastic priors improve the reconstruction of sparsely sampled 4D-STEM strain maps by a physics-informed neural network, and have proposed selecting the weight of the physics terms for each reconstruction by the error on held-out acquired points. The implementation combines a coordinate-based implicit \emph{ansatz}, an activation with non-vanishing second derivatives, scale normalization of the physics residuals frozen after a short warmup, an exponential physics-weight ramp, and a physics weight selected for each reconstruction by the error on held-out acquired points. Instantiated with a SIREN backbone and tested on an experimental $180\times400$-pixel strain map of the IV--VI high-entropy thermoelectric PbGeSnSe$_{1.5}$Te$_{1.5}$ with five masks per sampling fraction, the method recovers the chevron strain-band morphology from $10\%$ of the probe positions. At unacquired pixels the $R^2$ of $\varepsilon_{xx}$ rises from $0.48\pm0.07$ at $1\%$ sampling to $0.86\pm0.01$ at $10\%$ and $0.95$ at $75\%$, against an estimated noise-limited value of $0.97$. At $10\%$ sampling the $\varepsilon_{xx}$ MAE is $45\pm1\%$ lower than compressed sensing, $12\pm2\%$ lower than a data-only SIREN of identical capacity, and not distinguishable from that of a Gaussian process with an anisotropic kernel conditioned on all acquired points. Against that Gaussian process the $\varepsilon_{xx}$ MAE is $9$--$15\%$ lower from $25\%$ sampling and $3$--$7\%$ higher at $1\%$ and $5\%$, and for $\varepsilon_{yy}$ the Gaussian process is as accurate or more accurate at every sampling fraction. The selected weight falls from $0.1$--$0.3$ at $1$--$10\%$ sampling to zero at $75\%$, whereas a fixed weight of $1$ raises the error by $18$--$59\%$ from $25\%$ sampling upwards. On a synthetic field that satisfies the prior exactly, the physics term lowers the error at every sampling fraction, and on a synthetic field with domain walls the selected weight falls with sampling as it does on the experimental map; the falling weight thus reflects the mismatch between homogeneous elasticity and a ferroelastic domain structure. On the synthetic fields a Gaussian process conditioned on all acquired points is as accurate as the network or more accurate, with one exception at $75\%$ sampling. Bayesian variants match the accuracy of the deterministic network and provide per-pixel epistemic-uncertainty maps that correlate weakly with the actual error ($\rho=0.30$) and underestimate it. The selection rule is the result we expect to transfer: it applies an approximate prior where the data are too sparse to contradict it and removes it where they are not. Which of the PINN and the Gaussian process is the more accurate sparse reconstructor depends on the sampling fraction and the strain component. A prospective sparse acquisition is needed to test whether the nominal tenfold dose reduction at $10\%$ sampling is realized.
+
+%======================================================================
+\section{Competing interests}
+No competing interest is declared.
+
+\section{Author contributions statement}
+
+R.dR. conceived the study, developed the overall methodology, directed the analysis, and drafted the manuscript. R.dR. and G.T.dS. designed and implemented the PINN architectures, training pipelines, and computational analyses. Y.L. contributed to the experimental design and interpretation of the 4D-STEM strain-mapping data. X.H. and V.P.D. contributed to scientific discussions and interpretation of the microscopy and materials science context. All authors contributed to manuscript revision and approved the final version.
+
+\section*{Preprint}
+A preprint of this work is available at \url{https://arxiv.org/abs/2608.01601v1}. The numerical results in this article supersede those of the preprint, which used a fixed physics weight, one mask per sampling fraction, and an isotropic Gaussian-process baseline limited to $1{,}500$ points; the differences are listed in Supplementary Note~2.
+
+\section{Data availability}
+The processed strain-tensor maps used as the worked example, the training and evaluation code, and the scripts that regenerate every figure and table in this paper are available at \url{https://github.com/rmsreis/pinns-4dstem}. The results are produced by \nolinkurl{benchmarks/strain_study.py} (networks, compressed sensing, and the $1{,}500$-point Gaussian process), \nolinkurl{benchmarks/gp_uncapped.py} and \nolinkurl{benchmarks/gp_aniso.py} (Gaussian processes conditioned on all points), and \nolinkurl{benchmarks/bayes_study.py} (Bayesian variants), which write one record per fit, and are assembled into the tables and figures by \nolinkurl{benchmarks/journal_assets_from_study.py}, \nolinkurl{benchmarks/journal_assets_from_bayes.py}, \nolinkurl{benchmarks/journal_assets_from_extras.py}, and \nolinkurl{benchmarks/journal_assets_from_aniso.py}; the records are archived under \nolinkurl{outputs/strain-study-2026-12-11/}. The band-boundary test is \nolinkurl{benchmarks/domain_wall_frame_test.py}. The single-mask notebook run with the two shear corrections, referred to in Supplementary Note~2, is archived under \nolinkurl{outputs/tensor-shear-rerun-2026-11-02/}. The raw 4D-STEM diffraction dataset is available from the corresponding author on reasonable request.
+
+\section{Acknowledgments}
+This work made use of the EPIC facility (RRID: SCR\_026361) of Northwestern University's NU\textit{ANCE} Center, which has received support from the IIN and Northwestern's MRSEC program (NSF DMR-2308691). This research was supported in part through the computational resources by the Quest high performance computing facility at Northwestern University, jointly supported by the Office of the Provost, Office for Research, and Northwestern University Information Technology.
+
+\bibliographystyle{plainnat}
+\bibliography{reference}
+
+
+%======================================================================
+\clearpage
+\appendix
+\onecolumn
+\section*{Supplementary Material}
+\addcontentsline{toc}{section}{Supplementary Material}
+%======================================================================
+
+% Reset float numbering in the Supplementary Material
+\setcounter{table}{0}
+\renewcommand{\thetable}{S\arabic{table}}
+\setcounter{figure}{0}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+This Supplementary Material reports the tables behind the comparisons in the main text, the reconstruction, error, and uncertainty results for $\varepsilon_{yy}$ and $\varepsilon_{xy}$, and the differences from the preprint. All tables and figures come from the repeated-mask study described in the main text.
+
+% Tighter float spacing for the Supplementary tables
+\setlength{\textfloatsep}{8pt plus 2pt minus 2pt}
+\setlength{\floatsep}{6pt plus 2pt minus 2pt}
+\setlength{\intextsep}{8pt plus 2pt minus 2pt}
+\captionsetup[table]{skip=4pt}
+
+\subsection*{Supplementary Tables S1--S10. Repeated-mask study}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S1. All methods on the experimental map, at unacquired pixels: mean over five masks $\pm$ half-width of the $95\%$ interval. MAE is in units of $10^{-2}$ strain; $\mathcal{R}_{\mathrm{equil}}$ in GPa/\textmu m and $\mathcal{R}_{\mathrm{compat}}$ in \textmu m$^{-2}$. For the measured map $\mathcal{R}_{\mathrm{equil}}=334.8$ and $\mathcal{R}_{\mathrm{compat}}=54.3$.}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccccc}
+\toprule
+Sampling & Method & $R^2(\varepsilon_{xx})$ & MAE($\varepsilon_{xx}$) & MAE($\varepsilon_{yy}$) & MAE($\varepsilon_{xy}$) & $\mathcal{R}_{\mathrm{equil}}$ & $\mathcal{R}_{\mathrm{compat}}$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_study.py (tables/full_experimental.tex)
+1\% & CS & $-0.035\pm0.001$ & $4.15\pm0.00$ & $9.01\pm0.00$ & $4.70\pm0.00$ & $143.7\pm4.0$ & $48.13\pm1.52$ \\
+1\% & GP (1,500 points) & $0.535\pm0.029$ & $2.59\pm0.07$ & $4.52\pm0.05$ & $2.52\pm0.08$ & $101.6\pm11.0$ & $6.02\pm1.19$ \\
+1\% & GP (all points) & $0.535\pm0.029$ & $2.59\pm0.07$ & $4.52\pm0.05$ & $2.52\pm0.08$ & $101.6\pm11.0$ & $6.02\pm1.19$ \\
+1\% & Data-only network & $0.344\pm0.041$ & $3.11\pm0.09$ & $5.79\pm0.16$ & $3.08\pm0.09$ & $215.7\pm10.0$ & $29.73\pm2.40$ \\
+1\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.499\pm0.040$ & $2.70\pm0.10$ & $4.72\pm0.12$ & $2.66\pm0.13$ & $101.9\pm10.1$ & $9.13\pm1.27$ \\
+1\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.481\pm0.065$ & $2.73\pm0.15$ & $4.74\pm0.28$ & $2.65\pm0.17$ & $123.5\pm18.5$ & $13.84\pm4.18$ \\
+\midrule
+5\% & CS & $0.203\pm0.011$ & $3.39\pm0.04$ & $6.90\pm0.35$ & $3.81\pm0.09$ & $250.0\pm5.1$ & $81.32\pm1.66$ \\
+5\% & GP (1,500 points) & $0.642\pm0.002$ & $2.22\pm0.02$ & $3.78\pm0.07$ & $2.14\pm0.03$ & $130.3\pm8.8$ & $10.03\pm1.95$ \\
+5\% & GP (all points) & $0.766\pm0.010$ & $1.78\pm0.05$ & $2.92\pm0.09$ & $1.70\pm0.05$ & $150.7\pm12.4$ & $13.88\pm2.52$ \\
+5\% & Data-only network & $0.733\pm0.012$ & $1.94\pm0.04$ & $3.25\pm0.05$ & $1.84\pm0.03$ & $230.0\pm5.9$ & $33.90\pm0.88$ \\
+5\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.761\pm0.005$ & $1.85\pm0.02$ & $3.18\pm0.06$ & $1.85\pm0.02$ & $149.3\pm10.1$ & $11.73\pm1.90$ \\
+5\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.771\pm0.008$ & $1.78\pm0.03$ & $2.91\pm0.06$ & $1.72\pm0.02$ & $181.5\pm14.8$ & $17.82\pm2.78$ \\
+\midrule
+10\% & CS & $0.475\pm0.020$ & $2.58\pm0.03$ & $4.45\pm0.05$ & $2.47\pm0.04$ & $245.8\pm6.6$ & $73.96\pm3.20$ \\
+10\% & GP (1,500 points) & $0.647\pm0.019$ & $2.22\pm0.05$ & $3.83\pm0.08$ & $2.14\pm0.04$ & $137.1\pm11.8$ & $10.32\pm1.66$ \\
+10\% & GP (all points) & $0.835\pm0.012$ & $1.51\pm0.06$ & $2.32\pm0.13$ & $1.41\pm0.07$ & $176.5\pm19.0$ & $17.12\pm3.30$ \\
+10\% & Data-only network & $0.816\pm0.004$ & $1.62\pm0.02$ & $2.57\pm0.03$ & $1.50\pm0.02$ & $260.6\pm4.3$ & $40.23\pm0.47$ \\
+10\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.830\pm0.006$ & $1.59\pm0.02$ & $2.74\pm0.03$ & $1.58\pm0.02$ & $174.7\pm5.5$ & $14.39\pm0.55$ \\
+10\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.857\pm0.008$ & $1.43\pm0.03$ & $2.33\pm0.04$ & $1.38\pm0.03$ & $214.9\pm9.2$ & $21.67\pm3.09$ \\
+\midrule
+25\% & CS & $0.739\pm0.010$ & $1.82\pm0.04$ & $2.99\pm0.08$ & $1.70\pm0.05$ & $246.0\pm3.1$ & $64.02\pm1.13$ \\
+25\% & GP (1,500 points) & $0.652\pm0.016$ & $2.20\pm0.03$ & $3.78\pm0.12$ & $2.12\pm0.05$ & $136.3\pm15.8$ & $10.21\pm1.71$ \\
+25\% & GP (all points) & $0.892\pm0.010$ & $1.24\pm0.06$ & $1.80\pm0.19$ & $1.16\pm0.07$ & $201.3\pm24.6$ & $20.83\pm3.50$ \\
+25\% & Data-only network & $0.900\pm0.001$ & $1.20\pm0.01$ & $1.83\pm0.02$ & $1.10\pm0.01$ & $284.1\pm4.3$ & $41.01\pm1.55$ \\
+25\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.868\pm0.002$ & $1.42\pm0.01$ & $2.51\pm0.03$ & $1.41\pm0.01$ & $178.8\pm5.7$ & $14.16\pm0.75$ \\
+25\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.918\pm0.001$ & $1.10\pm0.01$ & $1.73\pm0.02$ & $1.03\pm0.01$ & $268.2\pm7.5$ & $31.68\pm1.68$ \\
+\midrule
+50\% & CS & $0.837\pm0.021$ & $1.55\pm0.13$ & $2.41\pm0.13$ & $1.47\pm0.17$ & $275.1\pm0.8$ & $59.44\pm1.49$ \\
+50\% & GP (1,500 points) & $0.655\pm0.015$ & $2.19\pm0.04$ & $3.76\pm0.07$ & $2.11\pm0.04$ & $135.1\pm6.9$ & $11.32\pm1.10$ \\
+50\% & GP (all points) & $0.926\pm0.006$ & $1.03\pm0.04$ & $1.57\pm0.09$ & $0.96\pm0.06$ & $219.9\pm9.0$ & $24.80\pm1.93$ \\
+50\% & Data-only network & $0.938\pm0.001$ & $0.96\pm0.00$ & $1.43\pm0.02$ & $0.86\pm0.01$ & $299.2\pm1.3$ & $41.08\pm0.39$ \\
+50\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.878\pm0.001$ & $1.38\pm0.01$ & $2.44\pm0.02$ & $1.36\pm0.01$ & $179.9\pm0.9$ & $14.37\pm0.33$ \\
+50\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.944\pm0.002$ & $0.92\pm0.01$ & $1.44\pm0.01$ & $0.85\pm0.00$ & $284.3\pm3.5$ & $32.67\pm1.74$ \\
+\midrule
+75\% & CS & $0.868\pm0.016$ & $1.43\pm0.09$ & $2.25\pm0.07$ & $1.37\pm0.11$ & $307.8\pm0.9$ & $58.30\pm0.79$ \\
+75\% & GP (1,500 points) & $0.643\pm0.019$ & $2.21\pm0.04$ & $3.75\pm0.11$ & $2.11\pm0.02$ & $136.2\pm15.7$ & $10.24\pm1.71$ \\
+75\% & GP (all points) & $0.931\pm0.007$ & $1.00\pm0.05$ & $1.44\pm0.19$ & $0.93\pm0.08$ & $228.2\pm21.4$ & $25.36\pm3.24$ \\
+75\% & Data-only network & $0.951\pm0.001$ & $0.86\pm0.01$ & $1.29\pm0.03$ & $0.77\pm0.01$ & $304.0\pm2.8$ & $40.84\pm1.13$ \\
+75\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.880\pm0.003$ & $1.37\pm0.02$ & $2.41\pm0.03$ & $1.35\pm0.01$ & $180.3\pm1.4$ & $14.26\pm0.46$ \\
+75\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.951\pm0.001$ & $0.86\pm0.01$ & $1.29\pm0.03$ & $0.77\pm0.01$ & $302.8\pm5.6$ & $40.26\pm2.49$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S2. MAE reduction of the PINN with the selected weight relative to each alternative on the experimental map, in percent, computed mask by mask as $(\mathrm{MAE}_{\mathrm{other}}-\mathrm{MAE}_{\mathrm{PINN}})/\mathrm{MAE}_{\mathrm{other}}$ (mean $\pm$ half-width of the $95\%$ interval over five masks). Positive values mean that the PINN has the lower error.}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcccccc}
+\toprule
+Alternative & Component & $1\%$ & $5\%$ & $10\%$ & $25\%$ & $50\%$ & $75\%$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_study.py (tables/paired.tex)
+Data-only network & $\varepsilon_{xx}$ & $+12.4\pm3.1$ & $+8.2\pm1.9$ & $+11.8\pm1.5$ & $+9.0\pm0.6$ & $+3.9\pm1.5$ & $+0.0\pm0.1$ \\
+ & $\varepsilon_{yy}$ & $+18.2\pm2.8$ & $+10.3\pm2.3$ & $+9.5\pm2.2$ & $+5.3\pm0.7$ & $-1.0\pm1.2$ & $-0.2\pm0.5$ \\
+ & $\varepsilon_{xy}$ & $+14.0\pm3.5$ & $+6.5\pm1.1$ & $+8.2\pm2.1$ & $+6.5\pm0.7$ & $+1.4\pm1.2$ & $-0.0\pm0.1$ \\
+\midrule
+PINN, $\lambda^{\max}_{\text{phys}}=1$ & $\varepsilon_{xx}$ & $-1.2\pm2.0$ & $+3.6\pm1.3$ & $+10.1\pm1.4$ & $+23.1\pm0.6$ & $+33.0\pm1.1$ & $+37.0\pm1.2$ \\
+ & $\varepsilon_{yy}$ & $-0.4\pm3.5$ & $+8.5\pm2.7$ & $+14.9\pm1.8$ & $+31.0\pm0.6$ & $+40.8\pm0.5$ & $+46.3\pm1.4$ \\
+ & $\varepsilon_{xy}$ & $+0.5\pm1.5$ & $+6.8\pm0.7$ & $+12.7\pm1.4$ & $+27.0\pm0.3$ & $+37.4\pm0.7$ & $+42.7\pm0.9$ \\
+\midrule
+CS & $\varepsilon_{xx}$ & $+34.3\pm3.6$ & $+47.5\pm0.9$ & $+44.7\pm1.2$ & $+39.8\pm1.5$ & $+40.2\pm4.4$ & $+39.4\pm4.2$ \\
+ & $\varepsilon_{yy}$ & $+47.4\pm3.1$ & $+57.7\pm2.9$ & $+47.6\pm1.2$ & $+42.1\pm1.3$ & $+40.0\pm3.4$ & $+42.6\pm1.4$ \\
+ & $\varepsilon_{xy}$ & $+43.6\pm3.6$ & $+54.8\pm1.1$ & $+44.2\pm1.1$ & $+39.5\pm1.5$ & $+41.8\pm6.8$ & $+43.3\pm4.9$ \\
+\midrule
+GP (1,500 points) & $\varepsilon_{xx}$ & $-5.1\pm3.4$ & $+19.8\pm1.2$ & $+35.6\pm1.8$ & $+50.3\pm0.8$ & $+57.8\pm1.3$ & $+60.9\pm0.9$ \\
+ & $\varepsilon_{yy}$ & $-4.8\pm5.0$ & $+23.0\pm2.2$ & $+39.2\pm1.8$ & $+54.1\pm1.2$ & $+61.6\pm0.8$ & $+65.5\pm1.3$ \\
+ & $\varepsilon_{xy}$ & $-5.2\pm4.4$ & $+19.4\pm1.1$ & $+35.6\pm2.1$ & $+51.3\pm1.0$ & $+59.8\pm0.7$ & $+63.3\pm0.8$ \\
+\midrule
+GP (all points) & $\varepsilon_{xx}$ & $-5.1\pm3.4$ & $+0.2\pm1.8$ & $+5.5\pm3.8$ & $+11.3\pm4.6$ & $+10.4\pm4.4$ & $+13.2\pm4.0$ \\
+ & $\varepsilon_{yy}$ & $-4.8\pm5.0$ & $+0.3\pm2.3$ & $-0.8\pm5.9$ & $+3.0\pm9.8$ & $+7.6\pm5.4$ & $+9.5\pm11.1$ \\
+ & $\varepsilon_{xy}$ & $-5.2\pm4.4$ & $-1.1\pm2.0$ & $+1.9\pm4.7$ & $+10.7\pm5.9$ & $+11.1\pm6.1$ & $+16.7\pm6.4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S3. MAE of $\varepsilon_{xx}$ at unacquired pixels for each candidate physics weight (mean over masks; units of $10^{-2}$ strain for the experimental map and $10^{-4}$ for the synthetic field), and the weights selected by validation loss with the number of fits that chose each. The experimental rows use three initializations per mask ($15$ fits) and the synthetic rows one ($5$ fits).}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llccccccl}
+\toprule
+ & & \multicolumn{6}{c}{$\lambda_{\mathrm{phys}}^{\max}$} & \\
+\cmidrule(lr){3-8}
+Dataset & Sampling & $0$ & $0.03$ & $0.1$ & $0.3$ & $1$ & $3$ & Selected (fits) \\
+\midrule
+% generated by benchmarks/journal_assets_from_study.py (tables/weights.tex)
+Experimental & 1\% & 3.11 & 2.91 & 2.74 & 2.72 & 2.70 & 2.73 & 0.03 (1), 0.1 (7), 0.3 (5), 1 (2) \\
+ & 5\% & 1.94 & 1.79 & 1.78 & 1.78 & 1.85 & 1.95 & 0.03 (2), 0.1 (7), 0.3 (6) \\
+ & 10\% & 1.62 & 1.46 & 1.42 & 1.46 & 1.59 & 1.79 & 0.03 (1), 0.1 (11), 0.3 (3) \\
+ & 25\% & 1.20 & 1.10 & 1.10 & 1.21 & 1.42 & 1.72 & 0.03 (14), 0.1 (1) \\
+ & 50\% & 0.96 & 0.92 & 0.98 & 1.13 & 1.38 & 1.70 & 0 (1), 0.03 (14) \\
+ & 75\% & 0.86 & 0.86 & 0.95 & 1.10 & 1.37 & 1.69 & 0 (14), 0.03 (1) \\
+\midrule
+Synthetic, 3\% noise & 1\% & 25.34 & 13.31 & 11.86 & 11.52 & 10.10 & 9.38 & 3 (5) \\
+ & 5\% & 17.27 & 12.04 & 9.98 & 7.23 & 4.58 & 5.97 & 1 (5) \\
+ & 10\% & 13.61 & 10.41 & 7.62 & 5.11 & 4.23 & 5.18 & 0.3 (1), 1 (4) \\
+ & 25\% & 8.03 & 5.92 & 4.43 & 3.12 & 2.99 & 4.59 & 0.3 (3), 1 (2) \\
+ & 50\% & 4.82 & 3.71 & 2.95 & 2.10 & 1.93 & 4.83 & 0.3 (2), 1 (3) \\
+ & 75\% & 3.99 & 3.00 & 2.31 & 1.62 & 1.90 & 4.48 & 0.3 (1), 1 (4) \\
+\midrule
+Synthetic, 30\% noise & 1\% & 49.61 & 43.03 & 39.87 & 40.09 & 36.85 & 27.61 & 3 (5) \\
+ & 5\% & 43.10 & 41.13 & 41.63 & 38.94 & 24.83 & 12.71 & 3 (5) \\
+ & 10\% & 43.73 & 42.54 & 41.90 & 36.86 & 15.25 & 9.48 & 3 (5) \\
+ & 25\% & 30.18 & 29.21 & 28.14 & 17.53 & 7.89 & 7.07 & 1 (1), 3 (4) \\
+ & 50\% & 22.37 & 21.40 & 20.49 & 9.63 & 5.16 & 5.72 & 1 (4), 3 (1) \\
+ & 75\% & 18.36 & 17.87 & 12.13 & 6.94 & 4.22 & 5.97 & 1 (5) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S4. All methods on the synthetic field with noise at $3\%$ of the variance, scored against the noise-free field at unacquired pixels (mean over five masks $\pm$ half-width of the $95\%$ interval). MAE is in units of $10^{-4}$ strain; residual units as in Table S1. The noise-free field has $\mathcal{R}_{\mathrm{equil}}=0.02$ and $\mathcal{R}_{\mathrm{compat}}=0.009$ under the same finite-difference operator.}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccccc}
+\toprule
+Sampling & Method & $R^2(\varepsilon_{xx})$ & MAE($\varepsilon_{xx}$) & MAE($\varepsilon_{yy}$) & MAE($\varepsilon_{xy}$) & $\mathcal{R}_{\mathrm{equil}}$ & $\mathcal{R}_{\mathrm{compat}}$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_study.py (tables/full_synthetic003.tex)
+1\% & CS & $-0.475\pm0.095$ & $95.5\pm3.5$ & $68.9\pm0.8$ & $91.5\pm8.6$ & $19.6\pm1.0$ & $7.11\pm0.38$ \\
+1\% & GP (1,500 points) & $0.985\pm0.002$ & $8.1\pm0.3$ & $7.9\pm0.5$ & $7.8\pm0.7$ & $1.7\pm0.1$ & $0.08\pm0.01$ \\
+1\% & GP (all points) & $0.985\pm0.002$ & $8.1\pm0.3$ & $7.9\pm0.5$ & $7.8\pm0.7$ & $1.7\pm0.1$ & $0.08\pm0.01$ \\
+1\% & Data-only network & $0.847\pm0.025$ & $25.3\pm1.4$ & $22.8\pm0.4$ & $23.6\pm2.8$ & $12.6\pm1.3$ & $2.78\pm0.41$ \\
+1\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.982\pm0.001$ & $10.1\pm0.6$ & $8.7\pm0.6$ & $9.0\pm0.6$ & $2.2\pm0.2$ & $0.35\pm0.04$ \\
+1\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.982\pm0.005$ & $9.4\pm1.0$ & $8.5\pm0.7$ & $8.4\pm1.2$ & $1.6\pm0.3$ & $0.21\pm0.05$ \\
+\midrule
+5\% & CS & $0.628\pm0.090$ & $40.0\pm2.8$ & $29.7\pm1.2$ & $35.0\pm1.8$ & $18.4\pm1.3$ & $6.44\pm0.46$ \\
+5\% & GP (1,500 points) & $0.991\pm0.002$ & $6.1\pm0.2$ & $5.8\pm0.2$ & $5.9\pm0.3$ & $1.6\pm0.1$ & $0.09\pm0.01$ \\
+5\% & GP (all points) & $0.996\pm0.000$ & $4.4\pm0.2$ & $4.2\pm0.2$ & $4.4\pm0.1$ & $1.4\pm0.1$ & $0.10\pm0.01$ \\
+5\% & Data-only network & $0.948\pm0.003$ & $17.3\pm0.4$ & $15.2\pm0.2$ & $16.1\pm0.8$ & $12.0\pm0.4$ & $2.80\pm0.17$ \\
+5\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.996\pm0.000$ & $4.6\pm0.1$ & $4.2\pm0.1$ & $4.2\pm0.1$ & $1.0\pm0.1$ & $0.12\pm0.01$ \\
+5\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.996\pm0.000$ & $4.6\pm0.1$ & $4.2\pm0.1$ & $4.2\pm0.1$ & $1.0\pm0.1$ & $0.12\pm0.01$ \\
+\midrule
+10\% & CS & $0.972\pm0.003$ & $14.1\pm1.2$ & $12.9\pm2.7$ & $11.4\pm0.7$ & $8.7\pm0.2$ & $3.18\pm0.07$ \\
+10\% & GP (1,500 points) & $0.992\pm0.001$ & $6.0\pm0.3$ & $5.6\pm0.2$ & $5.9\pm0.2$ & $1.6\pm0.1$ & $0.09\pm0.01$ \\
+10\% & GP (all points) & $0.998\pm0.000$ & $3.4\pm0.2$ & $3.3\pm0.1$ & $3.5\pm0.1$ & $1.3\pm0.1$ & $0.11\pm0.01$ \\
+10\% & Data-only network & $0.969\pm0.005$ & $13.6\pm1.1$ & $12.1\pm0.8$ & $12.8\pm0.9$ & $8.9\pm0.9$ & $2.11\pm0.24$ \\
+10\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.997\pm0.002$ & $4.2\pm1.7$ & $3.7\pm1.0$ & $3.7\pm1.1$ & $0.9\pm0.2$ & $0.11\pm0.02$ \\
+10\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.997\pm0.001$ & $3.9\pm1.0$ & $3.7\pm1.1$ & $3.6\pm1.0$ & $1.1\pm0.6$ & $0.13\pm0.09$ \\
+\midrule
+25\% & CS & $0.985\pm0.003$ & $10.6\pm1.4$ & $9.6\pm1.2$ & $7.3\pm0.2$ & $10.9\pm0.2$ & $3.97\pm0.07$ \\
+25\% & GP (1,500 points) & $0.993\pm0.000$ & $6.0\pm0.2$ & $5.9\pm0.4$ & $6.1\pm0.2$ & $1.7\pm0.1$ & $0.10\pm0.01$ \\
+25\% & GP (all points) & $0.999\pm0.000$ & $2.5\pm0.1$ & $2.5\pm0.1$ & $2.5\pm0.1$ & $1.2\pm0.1$ & $0.12\pm0.01$ \\
+25\% & Data-only network & $0.990\pm0.001$ & $8.0\pm0.5$ & $7.0\pm0.4$ & $7.6\pm0.4$ & $4.9\pm0.5$ & $1.12\pm0.15$ \\
+25\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.998\pm0.001$ & $3.0\pm1.3$ & $2.8\pm1.3$ & $3.0\pm1.6$ & $0.6\pm0.3$ & $0.06\pm0.02$ \\
+25\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.999\pm0.001$ & $2.6\pm0.9$ & $2.5\pm0.9$ & $2.5\pm0.9$ & $0.8\pm0.5$ & $0.11\pm0.07$ \\
+\midrule
+50\% & CS & $0.988\pm0.003$ & $9.8\pm1.4$ & $9.1\pm1.1$ & $6.4\pm0.6$ & $14.4\pm0.1$ & $5.26\pm0.04$ \\
+50\% & GP (1,500 points) & $0.992\pm0.002$ & $5.9\pm0.3$ & $6.0\pm0.2$ & $6.0\pm0.4$ & $1.7\pm0.1$ & $0.09\pm0.01$ \\
+50\% & GP (all points) & $0.999\pm0.000$ & $2.0\pm0.1$ & $1.9\pm0.0$ & $2.0\pm0.1$ & $1.0\pm0.0$ & $0.12\pm0.01$ \\
+50\% & Data-only network & $0.996\pm0.001$ & $4.8\pm0.4$ & $4.0\pm0.3$ & $4.5\pm0.4$ & $3.5\pm0.6$ & $0.80\pm0.18$ \\
+50\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.999\pm0.001$ & $1.9\pm1.1$ & $1.8\pm1.1$ & $2.0\pm1.5$ & $0.4\pm0.3$ & $0.05\pm0.03$ \\
+50\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $1.000\pm0.000$ & $1.6\pm0.6$ & $1.5\pm0.5$ & $1.5\pm0.6$ & $0.5\pm0.4$ & $0.06\pm0.06$ \\
+\midrule
+75\% & CS & $0.990\pm0.001$ & $9.0\pm0.5$ & $8.7\pm0.4$ & $6.4\pm0.6$ & $16.8\pm0.1$ & $6.14\pm0.02$ \\
+75\% & GP (1,500 points) & $0.992\pm0.001$ & $6.0\pm0.2$ & $5.8\pm0.4$ & $5.7\pm0.2$ & $1.6\pm0.1$ & $0.09\pm0.00$ \\
+75\% & GP (all points) & $0.999\pm0.000$ & $1.7\pm0.0$ & $1.7\pm0.1$ & $1.8\pm0.0$ & $1.0\pm0.1$ & $0.12\pm0.01$ \\
+75\% & Data-only network & $0.997\pm0.000$ & $4.0\pm0.3$ & $3.3\pm0.2$ & $3.7\pm0.2$ & $2.9\pm0.2$ & $0.68\pm0.07$ \\
+75\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.999\pm0.002$ & $1.9\pm2.2$ & $1.9\pm2.4$ & $1.8\pm2.1$ & $0.4\pm0.5$ & $0.05\pm0.05$ \\
+75\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $1.000\pm0.000$ & $1.2\pm0.3$ & $1.2\pm0.3$ & $1.1\pm0.3$ & $0.3\pm0.2$ & $0.04\pm0.03$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S5. As Table S4, with noise at $30\%$ of the variance.}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccccc}
+\toprule
+Sampling & Method & $R^2(\varepsilon_{xx})$ & MAE($\varepsilon_{xx}$) & MAE($\varepsilon_{yy}$) & MAE($\varepsilon_{xy}$) & $\mathcal{R}_{\mathrm{equil}}$ & $\mathcal{R}_{\mathrm{compat}}$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_study.py (tables/full_synthetic03.tex)
+1\% & CS & $-0.502\pm0.068$ & $96.8\pm2.1$ & $69.4\pm0.4$ & $103.1\pm8.3$ & $22.9\pm1.1$ & $8.47\pm0.47$ \\
+1\% & GP (1,500 points) & $0.940\pm0.009$ & $16.5\pm0.7$ & $15.7\pm0.7$ & $15.7\pm1.5$ & $1.5\pm0.2$ & $0.05\pm0.02$ \\
+1\% & GP (all points) & $0.940\pm0.009$ & $16.5\pm0.7$ & $15.7\pm0.7$ & $15.7\pm1.5$ & $1.5\pm0.2$ & $0.05\pm0.02$ \\
+1\% & Data-only network & $0.583\pm0.067$ & $49.6\pm3.8$ & $41.6\pm4.4$ & $46.7\pm3.1$ & $23.9\pm2.4$ & $5.55\pm0.52$ \\
+1\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.778\pm0.023$ & $36.8\pm2.0$ & $29.9\pm1.5$ & $32.7\pm1.5$ & $9.7\pm0.9$ & $1.48\pm0.11$ \\
+1\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.873\pm0.003$ & $27.6\pm0.5$ & $24.4\pm1.0$ & $24.5\pm1.8$ & $5.0\pm0.4$ & $0.58\pm0.03$ \\
+\midrule
+5\% & CS & $0.338\pm0.075$ & $64.6\pm2.6$ & $46.0\pm1.6$ & $60.3\pm0.8$ & $34.5\pm0.5$ & $12.55\pm0.15$ \\
+5\% & GP (1,500 points) & $0.963\pm0.004$ & $13.4\pm0.8$ & $12.8\pm0.7$ & $13.0\pm0.9$ & $1.6\pm0.3$ & $0.05\pm0.01$ \\
+5\% & GP (all points) & $0.978\pm0.001$ & $10.2\pm0.5$ & $9.3\pm0.6$ & $9.9\pm0.8$ & $1.5\pm0.2$ & $0.06\pm0.01$ \\
+5\% & Data-only network & $0.696\pm0.018$ & $43.1\pm1.1$ & $35.6\pm1.1$ & $40.0\pm1.5$ & $34.0\pm0.8$ & $9.44\pm0.14$ \\
+5\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.901\pm0.008$ & $24.8\pm1.0$ & $22.5\pm0.6$ & $22.9\pm1.2$ & $10.2\pm0.6$ & $1.32\pm0.11$ \\
+5\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.973\pm0.005$ & $12.7\pm1.3$ & $12.2\pm1.2$ & $11.3\pm1.3$ & $2.5\pm0.6$ & $0.25\pm0.07$ \\
+\midrule
+10\% & CS & $0.806\pm0.005$ & $35.8\pm0.7$ & $26.6\pm1.3$ & $34.1\pm1.1$ & $34.0\pm0.4$ & $12.63\pm0.30$ \\
+10\% & GP (1,500 points) & $0.962\pm0.004$ & $13.6\pm0.7$ & $12.4\pm0.3$ & $13.0\pm1.0$ & $1.7\pm0.2$ & $0.05\pm0.01$ \\
+10\% & GP (all points) & $0.986\pm0.002$ & $7.9\pm0.9$ & $7.6\pm0.3$ & $7.8\pm0.4$ & $1.4\pm0.1$ & $0.06\pm0.01$ \\
+10\% & Data-only network & $0.692\pm0.014$ & $43.7\pm1.0$ & $36.0\pm1.4$ & $40.0\pm0.9$ & $29.3\pm1.3$ & $7.10\pm0.30$ \\
+10\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.963\pm0.006$ & $15.2\pm1.2$ & $14.6\pm1.0$ & $13.7\pm1.1$ & $5.6\pm0.7$ & $0.65\pm0.10$ \\
+10\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.985\pm0.004$ & $9.5\pm1.4$ & $9.2\pm1.4$ & $8.2\pm1.2$ & $1.6\pm0.3$ & $0.15\pm0.03$ \\
+\midrule
+25\% & CS & $0.922\pm0.009$ & $21.5\pm1.0$ & $15.7\pm0.4$ & $22.1\pm0.3$ & $40.4\pm0.3$ & $15.10\pm0.16$ \\
+25\% & GP (1,500 points) & $0.963\pm0.003$ & $13.2\pm0.8$ & $13.0\pm1.2$ & $12.8\pm0.5$ & $1.6\pm0.2$ & $0.06\pm0.01$ \\
+25\% & GP (all points) & $0.992\pm0.000$ & $5.9\pm0.1$ & $5.4\pm0.2$ & $5.8\pm0.2$ & $1.3\pm0.1$ & $0.07\pm0.01$ \\
+25\% & Data-only network & $0.853\pm0.008$ & $30.2\pm0.9$ & $24.8\pm1.5$ & $27.4\pm0.6$ & $20.5\pm0.5$ & $5.02\pm0.17$ \\
+25\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.990\pm0.001$ & $7.9\pm0.5$ & $7.6\pm0.4$ & $7.5\pm0.5$ & $2.2\pm0.2$ & $0.24\pm0.03$ \\
+25\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.990\pm0.002$ & $7.2\pm0.9$ & $6.6\pm0.9$ & $6.6\pm1.2$ & $1.3\pm0.7$ & $0.12\pm0.09$ \\
+\midrule
+50\% & CS & $0.966\pm0.004$ & $14.3\pm0.3$ & $10.5\pm0.3$ & $15.8\pm0.8$ & $50.6\pm0.2$ & $18.70\pm0.11$ \\
+50\% & GP (1,500 points) & $0.962\pm0.006$ & $13.5\pm1.1$ & $12.6\pm1.1$ & $13.0\pm1.0$ & $1.6\pm0.2$ & $0.05\pm0.01$ \\
+50\% & GP (all points) & $0.995\pm0.001$ & $4.6\pm0.2$ & $4.2\pm0.3$ & $4.4\pm0.2$ & $1.2\pm0.2$ & $0.07\pm0.01$ \\
+50\% & Data-only network & $0.920\pm0.005$ & $22.4\pm0.7$ & $18.2\pm0.6$ & $20.0\pm0.4$ & $15.0\pm0.9$ & $3.74\pm0.34$ \\
+50\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.996\pm0.000$ & $5.2\pm0.2$ & $4.7\pm0.2$ & $4.5\pm0.3$ & $1.2\pm0.1$ & $0.13\pm0.01$ \\
+50\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.996\pm0.001$ & $4.8\pm1.0$ & $4.4\pm1.0$ & $4.2\pm1.1$ & $1.0\pm0.4$ & $0.11\pm0.05$ \\
+\midrule
+75\% & CS & $0.980\pm0.001$ & $11.3\pm0.2$ & $8.8\pm0.3$ & $11.9\pm0.9$ & $60.7\pm0.2$ & $22.18\pm0.10$ \\
+75\% & GP (1,500 points) & $0.963\pm0.005$ & $13.4\pm0.8$ & $12.7\pm0.6$ & $13.4\pm0.8$ & $1.5\pm0.3$ & $0.06\pm0.01$ \\
+75\% & GP (all points) & $0.996\pm0.000$ & $4.1\pm0.2$ & $3.7\pm0.2$ & $3.7\pm0.1$ & $1.1\pm0.1$ & $0.08\pm0.00$ \\
+75\% & Data-only network & $0.947\pm0.002$ & $18.4\pm0.4$ & $15.4\pm0.8$ & $17.1\pm0.7$ & $12.6\pm0.5$ & $3.13\pm0.18$ \\
+75\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.997\pm0.000$ & $4.2\pm0.3$ & $4.0\pm0.2$ & $3.8\pm0.3$ & $0.9\pm0.1$ & $0.11\pm0.01$ \\
+75\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.997\pm0.000$ & $4.2\pm0.3$ & $4.0\pm0.2$ & $3.8\pm0.3$ & $0.9\pm0.1$ & $0.11\pm0.01$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S6. Bayesian variants at $10\%$ sampling on the experimental map, at unacquired pixels (mean over five masks $\pm$ half-width of the $95\%$ interval; $150$ stochastic passes). MAE is in units of $10^{-2}$ strain and the median predictive standard deviation $\sigma$ in units of $10^{-3}$. $\rho$ is the Spearman correlation between $\sigma$ and the absolute error. The last two columns give the percentage of pixels whose absolute error is below $\sigma$ and below $2\sigma$; a calibrated Gaussian predictive distribution would give $68$ and $95$. For the deterministic network with the selected weight on the same masks, $R^2(\varepsilon_{xx})=0.859\pm0.007$.}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcccccc}
+\toprule
+Method & Component & $R^2$ & MAE & Median $\sigma$ & $\rho$ & $<\sigma$ (\%) & $<2\sigma$ (\%) \\
+\midrule
+% generated by benchmarks/journal_assets_from_bayes.py (tables/bayes.tex)
+Monte Carlo dropout & $\varepsilon_{xx}$ & $0.870\pm0.014$ & $1.37\pm0.07$ & $6.55\pm0.25$ & $0.30\pm0.02$ & $35\pm3$ & $62\pm4$ \\
+ & $\varepsilon_{yy}$ & $0.907\pm0.014$ & $2.34\pm0.20$ & $11.31\pm0.50$ & $0.31\pm0.02$ & $35\pm4$ & $62\pm6$ \\
+ & $\varepsilon_{xy}$ & $0.889\pm0.015$ & $1.33\pm0.09$ & $5.97\pm0.18$ & $0.30\pm0.01$ & $33\pm3$ & $59\pm4$ \\
+\midrule
+Variational inference & $\varepsilon_{xx}$ & $0.858\pm0.011$ & $1.43\pm0.05$ & $3.97\pm0.64$ & $0.30\pm0.02$ & $21\pm4$ & $39\pm7$ \\
+ & $\varepsilon_{yy}$ & $0.899\pm0.014$ & $2.43\pm0.17$ & $6.76\pm1.40$ & $0.32\pm0.02$ & $21\pm6$ & $39\pm10$ \\
+ & $\varepsilon_{xy}$ & $0.878\pm0.013$ & $1.39\pm0.07$ & $3.59\pm0.69$ & $0.30\pm0.02$ & $19\pm5$ & $37\pm9$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S7. All methods on the synthetic field with domain walls (noise at $3\%$ of the variance), scored against the noise-free field at unacquired pixels (mean over five masks $\pm$ half-width of the $95\%$ interval; one initialization per mask). MAE is in units of $10^{-3}$ strain; residual units as in Table S1. The noise-free field has $\mathcal{R}_{\mathrm{equil}}=171.5$ and $\mathcal{R}_{\mathrm{compat}}=16.7$, which come from the walls.}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcccccc}
+\toprule
+Sampling & Method & $R^2(\varepsilon_{xx})$ & MAE($\varepsilon_{xx}$) & MAE($\varepsilon_{yy}$) & MAE($\varepsilon_{xy}$) & $\mathcal{R}_{\mathrm{equil}}$ & $\mathcal{R}_{\mathrm{compat}}$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_extras.py (tables/full_walls.tex)
+1\% & CS & $-0.760\pm0.383$ & $22.00\pm2.88$ & $69.52\pm4.61$ & $38.03\pm2.61$ & $118.5\pm6.1$ & $39.94\pm2.41$ \\
+1\% & GP (1,500 points) & $0.740\pm0.007$ & $7.69\pm0.14$ & $30.19\pm0.65$ & $15.08\pm0.31$ & $102.4\pm3.5$ & $4.82\pm0.51$ \\
+1\% & GP (all points) & $0.740\pm0.007$ & $7.69\pm0.14$ & $30.19\pm0.65$ & $15.08\pm0.31$ & $102.4\pm3.5$ & $4.82\pm0.51$ \\
+1\% & Data-only network & $0.425\pm0.058$ & $11.52\pm0.59$ & $41.09\pm1.91$ & $21.01\pm1.12$ & $188.7\pm27.7$ & $25.08\pm7.63$ \\
+1\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.657\pm0.024$ & $8.85\pm0.46$ & $37.20\pm1.41$ & $18.10\pm0.17$ & $86.4\pm10.0$ & $5.44\pm0.82$ \\
+1\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.620\pm0.063$ & $9.12\pm0.75$ & $34.79\pm2.01$ & $17.60\pm1.36$ & $120.0\pm26.7$ & $11.58\pm4.90$ \\
+\midrule
+5\% & CS & $0.235\pm0.041$ & $13.31\pm0.33$ & $48.99\pm0.58$ & $25.75\pm0.78$ & $198.4\pm4.6$ & $62.28\pm1.15$ \\
+5\% & GP (1,500 points) & $0.866\pm0.009$ & $5.43\pm0.13$ & $20.88\pm0.44$ & $10.41\pm0.19$ & $126.4\pm1.7$ & $6.73\pm0.13$ \\
+5\% & GP (all points) & $0.950\pm0.002$ & $3.41\pm0.06$ & $13.05\pm0.30$ & $6.60\pm0.05$ & $147.2\pm1.2$ & $9.42\pm0.23$ \\
+5\% & Data-only network & $0.898\pm0.008$ & $4.80\pm0.10$ & $17.37\pm0.38$ & $8.88\pm0.29$ & $170.2\pm1.5$ & $19.39\pm1.31$ \\
+5\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.916\pm0.007$ & $4.36\pm0.22$ & $18.63\pm1.01$ & $9.01\pm0.20$ & $126.7\pm8.9$ & $7.07\pm1.21$ \\
+5\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.921\pm0.005$ & $4.16\pm0.20$ & $16.06\pm0.39$ & $8.39\pm0.35$ & $136.4\pm7.7$ & $8.39\pm1.19$ \\
+\midrule
+10\% & CS & $0.654\pm0.011$ & $8.20\pm0.15$ & $31.68\pm0.45$ & $15.91\pm0.20$ & $186.4\pm2.3$ & $53.65\pm1.47$ \\
+10\% & GP (1,500 points) & $0.870\pm0.005$ & $5.34\pm0.12$ & $20.66\pm0.44$ & $10.49\pm0.25$ & $125.8\pm1.3$ & $7.00\pm0.38$ \\
+10\% & GP (all points) & $0.975\pm0.001$ & $2.49\pm0.04$ & $9.35\pm0.06$ & $4.80\pm0.13$ & $157.3\pm1.4$ & $11.42\pm0.35$ \\
+10\% & Data-only network & $0.943\pm0.003$ & $3.73\pm0.05$ & $13.67\pm0.19$ & $6.81\pm0.22$ & $178.8\pm1.3$ & $17.99\pm0.72$ \\
+10\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.956\pm0.001$ & $3.29\pm0.07$ & $14.61\pm0.22$ & $7.08\pm0.17$ & $133.4\pm1.0$ & $7.62\pm0.36$ \\
+10\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.964\pm0.001$ & $2.94\pm0.08$ & $10.82\pm1.18$ & $5.68\pm0.29$ & $149.6\pm9.7$ & $10.30\pm1.53$ \\
+\midrule
+25\% & CS & $0.909\pm0.013$ & $4.71\pm0.42$ & $16.31\pm1.47$ & $8.27\pm0.44$ & $162.1\pm1.9$ & $33.18\pm0.34$ \\
+25\% & GP (1,500 points) & $0.873\pm0.009$ & $5.34\pm0.14$ & $20.43\pm0.50$ & $10.33\pm0.49$ & $125.9\pm2.4$ & $6.85\pm0.16$ \\
+25\% & GP (all points) & $0.989\pm0.000$ & $1.72\pm0.01$ & $6.50\pm0.11$ & $3.29\pm0.05$ & $164.9\pm1.7$ & $13.46\pm0.40$ \\
+25\% & Data-only network & $0.978\pm0.002$ & $2.38\pm0.09$ & $8.73\pm0.35$ & $4.30\pm0.15$ & $173.7\pm1.5$ & $17.22\pm0.24$ \\
+25\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.966\pm0.003$ & $2.92\pm0.12$ & $12.62\pm0.19$ & $5.71\pm0.09$ & $138.3\pm1.9$ & $8.16\pm0.37$ \\
+25\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.985\pm0.002$ & $1.96\pm0.15$ & $6.93\pm0.97$ & $3.68\pm0.43$ & $159.9\pm5.5$ & $11.80\pm1.38$ \\
+\midrule
+50\% & CS & $0.943\pm0.011$ & $3.91\pm0.39$ & $12.55\pm0.28$ & $6.38\pm0.12$ & $176.6\pm0.4$ & $34.44\pm0.29$ \\
+50\% & GP (1,500 points) & $0.869\pm0.008$ & $5.35\pm0.12$ & $20.58\pm0.54$ & $10.51\pm0.21$ & $126.1\pm2.0$ & $6.98\pm0.25$ \\
+50\% & GP (all points) & $0.993\pm0.000$ & $1.33\pm0.03$ & $4.99\pm0.05$ & $2.57\pm0.06$ & $168.6\pm0.7$ & $14.85\pm0.26$ \\
+50\% & Data-only network & $0.989\pm0.001$ & $1.69\pm0.06$ & $6.12\pm0.21$ & $3.07\pm0.11$ & $174.8\pm1.6$ & $17.81\pm0.76$ \\
+50\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.971\pm0.002$ & $2.71\pm0.10$ & $11.70\pm0.29$ & $5.63\pm0.32$ & $141.1\pm4.0$ & $8.38\pm0.52$ \\
+50\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.990\pm0.001$ & $1.59\pm0.07$ & $5.83\pm0.22$ & $2.93\pm0.09$ & $172.2\pm2.4$ & $16.25\pm1.80$ \\
+\midrule
+75\% & CS & $0.951\pm0.004$ & $3.65\pm0.15$ & $11.54\pm0.59$ & $6.14\pm0.10$ & $188.7\pm0.3$ & $36.93\pm0.27$ \\
+75\% & GP (1,500 points) & $0.869\pm0.012$ & $5.36\pm0.21$ & $20.64\pm0.30$ & $10.38\pm0.21$ & $125.3\pm2.3$ & $6.74\pm0.18$ \\
+75\% & GP (all points) & $0.995\pm0.000$ & $1.15\pm0.01$ & $4.27\pm0.03$ & $2.19\pm0.03$ & $169.0\pm0.7$ & $15.14\pm0.08$ \\
+75\% & Data-only network & $0.993\pm0.001$ & $1.38\pm0.06$ & $5.00\pm0.25$ & $2.51\pm0.10$ & $173.5\pm1.2$ & $17.33\pm0.50$ \\
+75\% & PINN, $\lambda^{\max}_{\text{phys}}=1$ & $0.972\pm0.002$ & $2.62\pm0.11$ & $11.83\pm0.64$ & $5.53\pm0.20$ & $138.6\pm3.9$ & $8.00\pm0.57$ \\
+75\% & PINN, selected $\lambda^{\max}_{\text{phys}}$ & $0.993\pm0.001$ & $1.34\pm0.09$ & $4.90\pm0.38$ & $2.46\pm0.09$ & $170.8\pm3.5$ & $15.85\pm1.99$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S8. Synthetic field with domain walls: MAE reduction of the PINN with the selected weight relative to each alternative, in percent, computed mask by mask as in Table S2. Positive values mean that the PINN has the lower error.}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcccccc}
+\toprule
+Alternative & Component & $1\%$ & $5\%$ & $10\%$ & $25\%$ & $50\%$ & $75\%$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_extras.py (tables/paired_walls.tex)
+Data-only network & $\varepsilon_{xx}$ & $+20.5\pm10.6$ & $+13.3\pm3.5$ & $+21.2\pm2.4$ & $+17.6\pm4.6$ & $+5.7\pm6.5$ & $+3.4\pm4.8$ \\
+ & $\varepsilon_{yy}$ & $+15.2\pm8.5$ & $+7.5\pm3.0$ & $+20.8\pm8.1$ & $+20.8\pm7.7$ & $+4.6\pm6.1$ & $+2.1\pm6.8$ \\
+ & $\varepsilon_{xy}$ & $+16.0\pm9.9$ & $+5.5\pm4.6$ & $+16.7\pm3.2$ & $+14.4\pm7.1$ & $+4.5\pm5.1$ & $+2.0\pm4.1$ \\
+\midrule
+PINN, $\lambda^{\max}_{\text{phys}}=1$ & $\varepsilon_{xx}$ & $-3.2\pm9.9$ & $+4.5\pm4.2$ & $+10.7\pm2.0$ & $+32.9\pm4.4$ & $+41.2\pm3.9$ & $+48.9\pm2.3$ \\
+ & $\varepsilon_{yy}$ & $+6.4\pm7.3$ & $+13.7\pm4.2$ & $+25.9\pm8.5$ & $+45.1\pm7.2$ & $+50.1\pm2.6$ & $+58.4\pm5.5$ \\
+ & $\varepsilon_{xy}$ & $+2.8\pm7.5$ & $+6.9\pm3.9$ & $+19.9\pm3.4$ & $+35.4\pm7.5$ & $+47.9\pm2.2$ & $+55.6\pm0.9$ \\
+\midrule
+CS & $\varepsilon_{xx}$ & $+58.2\pm6.3$ & $+68.7\pm1.7$ & $+64.2\pm1.2$ & $+58.2\pm4.8$ & $+59.0\pm3.7$ & $+63.4\pm1.7$ \\
+ & $\varepsilon_{yy}$ & $+49.9\pm1.8$ & $+67.2\pm1.0$ & $+65.8\pm4.1$ & $+57.2\pm8.7$ & $+53.5\pm1.8$ & $+57.6\pm3.0$ \\
+ & $\varepsilon_{xy}$ & $+53.7\pm2.1$ & $+67.4\pm1.4$ & $+64.3\pm2.2$ & $+55.3\pm7.5$ & $+54.0\pm1.8$ & $+60.0\pm2.0$ \\
+\midrule
+GP (all points) & $\varepsilon_{xx}$ & $-18.7\pm11.3$ & $-22.0\pm5.7$ & $-17.9\pm1.8$ & $-14.0\pm8.9$ & $-19.4\pm5.0$ & $-16.1\pm8.3$ \\
+ & $\varepsilon_{yy}$ & $-15.3\pm8.5$ & $-23.2\pm4.2$ & $-15.7\pm12.5$ & $-6.7\pm15.3$ & $-16.9\pm5.4$ & $-14.6\pm8.8$ \\
+ & $\varepsilon_{xy}$ & $-16.7\pm10.0$ & $-27.2\pm5.5$ & $-18.2\pm4.9$ & $-12.0\pm14.7$ & $-14.0\pm4.9$ & $-12.2\pm5.0$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S9. Smooth synthetic field: effect of adding the candidates $\lambda_{\mathrm{phys}}^{\max}=10$ and $30$ to the six of the main text. MAE of $\varepsilon_{xx}$ is in units of $10^{-4}$ strain (mean over five masks; $\pm$ half-width of the $95\%$ interval where given). The last column is the MAE reduction of the PINN selected from eight candidates relative to the GP conditioned on all points, in percent; positive values mean that the PINN has the lower error.}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llcclccc}
+\toprule
+Noise & Sampling & MAE, $10$ & MAE, $30$ & Selected of eight (fits) & MAE, six & MAE, eight & vs GP (\%) \\
+\midrule
+% generated by benchmarks/journal_assets_from_extras.py (tables/wide.tex)
+3\% & 1\% & 9.63 & 10.15 & 3 (2), 10 (2), 30 (1) & $9.38\pm0.98$ & $8.62\pm1.92$ & $-6.8\pm22.8$ \\
+ & 5\% & 7.91 & 11.40 & 1 (5) & $4.58\pm0.12$ & $4.58\pm0.12$ & $-4.0\pm7.3$ \\
+ & 10\% & 6.73 & 10.60 & 0.3 (1), 1 (4) & $3.93\pm1.00$ & $3.93\pm1.00$ & $-17.4\pm35.4$ \\
+ & 25\% & 11.04 & 17.35 & 0.3 (3), 1 (2) & $2.57\pm0.86$ & $2.57\pm0.86$ & $-1.4\pm33.5$ \\
+ & 50\% & 8.05 & 5.94 & 0.3 (1), 1 (3), 30 (1) & $1.64\pm0.61$ & $1.64\pm0.60$ & $+18.2\pm28.8$ \\
+ & 75\% & 6.64 & 13.09 & 0.3 (1), 1 (4) & $1.23\pm0.34$ & $1.23\pm0.34$ & $+29.1\pm18.9$ \\
+\midrule
+30\% & 1\% & 16.84 & 14.77 & 30 (5) & $27.61\pm0.45$ & $14.77\pm2.21$ & $+10.1\pm15.6$ \\
+ & 5\% & 18.16 & 17.41 & 3 (3), 10 (1), 30 (1) & $12.71\pm1.32$ & $11.37\pm2.44$ & $-11.3\pm23.7$ \\
+ & 10\% & 13.55 & 14.61 & 3 (3), 10 (2) & $9.48\pm1.41$ & $9.31\pm1.64$ & $-17.8\pm19.3$ \\
+ & 25\% & 8.14 & 10.96 & 1 (1), 3 (3), 30 (1) & $7.23\pm0.91$ & $7.29\pm0.90$ & $-23.5\pm13.6$ \\
+ & 50\% & 8.01 & 8.52 & 1 (4), 3 (1) & $4.84\pm1.03$ & $4.84\pm1.03$ & $-4.0\pm20.5$ \\
+ & 75\% & 6.79 & 16.39 & 1 (5) & $4.22\pm0.31$ & $4.22\pm0.31$ & $-2.4\pm8.4$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\setstretch{1.0}
+\caption{Supplementary Table S10. Gaussian process with an anisotropic kernel, conditioned on all acquired points, on the experimental map and on the synthetic field with domain walls (mean over five masks $\pm$ half-width of the $95\%$ interval). MAE of $\varepsilon_{xx}$ at unacquired pixels is in units of $10^{-2}$ strain for the experimental map and $10^{-3}$ for the synthetic field. ``Iso.'' and ``aniso.'' denote the isotropic and anisotropic kernels, and the PINN uses the selected weight. The sixth column is the MAE reduction of the anisotropic GP relative to the isotropic one for $\varepsilon_{xx}$, and the last three are the MAE reduction of the PINN with the selected weight relative to the anisotropic GP, in percent, computed mask by mask; positive values mean that the first-named method has the lower error.}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabular}{llccccccc}
+\toprule
+ & & \multicolumn{3}{c}{MAE($\varepsilon_{xx}$)} & Aniso.\ vs & \multicolumn{3}{c}{PINN vs anisotropic GP (\%)} \\
+\cmidrule(lr){3-5}\cmidrule(lr){7-9}
+Field & Sampling & GP, iso. & GP, aniso. & PINN & iso.\ (\%) & $\varepsilon_{xx}$ & $\varepsilon_{yy}$ & $\varepsilon_{xy}$ \\
+\midrule
+% generated by benchmarks/journal_assets_from_aniso.py (tables/aniso.tex)
+Experimental & 1\% & $2.59\pm0.07$ & $2.55\pm0.08$ & $2.73\pm0.15$ & $+1.9\pm1.2$ & $-7.2\pm3.8$ & $-7.2\pm5.9$ & $-7.3\pm4.7$ \\
+ & 5\% & $1.78\pm0.05$ & $1.72\pm0.04$ & $1.78\pm0.03$ & $+3.4\pm0.8$ & $-3.4\pm1.0$ & $-5.1\pm3.4$ & $-4.1\pm2.8$ \\
+ & 10\% & $1.51\pm0.06$ & $1.45\pm0.06$ & $1.43\pm0.03$ & $+4.0\pm1.7$ & $+1.6\pm3.9$ & $-10.8\pm9.2$ & $-6.1\pm7.0$ \\
+ & 25\% & $1.24\pm0.06$ & $1.20\pm0.06$ & $1.10\pm0.01$ & $+2.6\pm1.4$ & $+8.9\pm4.7$ & $-7.6\pm11.3$ & $+7.0\pm6.3$ \\
+ & 50\% & $1.03\pm0.04$ & $1.08\pm0.05$ & $0.92\pm0.01$ & $-5.1\pm4.0$ & $+14.7\pm3.9$ & $-1.6\pm12.0$ & $+7.8\pm7.6$ \\
+ & 75\% & $1.00\pm0.05$ & $1.00\pm0.06$ & $0.86\pm0.01$ & $-0.1\pm3.8$ & $+13.2\pm4.9$ & $-8.5\pm6.8$ & $+7.9\pm9.2$ \\
+\midrule
+Domain walls & 1\% & $7.69\pm0.14$ & $7.81\pm0.13$ & $9.12\pm0.75$ & $-1.6\pm0.8$ & $-16.9\pm11.2$ & $-13.4\pm7.8$ & $-15.9\pm10.6$ \\
+ & 5\% & $3.41\pm0.06$ & $3.40\pm0.06$ & $4.16\pm0.20$ & $+0.3\pm0.1$ & $-22.3\pm5.7$ & $-23.3\pm4.2$ & $-27.4\pm5.3$ \\
+ & 10\% & $2.49\pm0.04$ & $2.48\pm0.05$ & $2.94\pm0.08$ & $+0.2\pm0.2$ & $-18.2\pm1.6$ & $-16.0\pm12.5$ & $-18.5\pm4.9$ \\
+ & 25\% & $1.72\pm0.01$ & $1.72\pm0.01$ & $1.96\pm0.15$ & $+0.1\pm0.1$ & $-14.1\pm8.9$ & $-6.9\pm15.5$ & $-12.2\pm14.7$ \\
+ & 50\% & $1.33\pm0.03$ & $1.33\pm0.03$ & $1.59\pm0.07$ & $+0.3\pm0.2$ & $-19.8\pm4.9$ & $-17.3\pm5.4$ & $-14.3\pm5.0$ \\
+ & 75\% & $1.15\pm0.01$ & $1.15\pm0.01$ & $1.34\pm0.09$ & $+0.3\pm0.2$ & $-16.4\pm8.4$ & $-15.0\pm8.9$ & $-12.4\pm5.2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection*{Supplementary Figures S1--S6. Reconstruction of $\varepsilon_{yy}$ and $\varepsilon_{xy}$}
+
+Figures S1 and S2 show the $\varepsilon_{yy}$ and $\varepsilon_{xy}$ reconstructions at the six sampling fractions of Fig.~\ref{fig:pred_exx}, from the same fits. Figures S3 and S4 give the absolute-error maps corresponding to Fig.~\ref{fig:errors}, and Figures S5 and S6 give the Bayesian means and standard deviations corresponding to Fig.~\ref{fig:uq}, from the same models.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{study_pred_eyy.png}
+\caption{Reconstruction of $\varepsilon_{yy}$ from 1\%, 5\%, 10\%, 25\%, 50\%, and 75\% of the probe positions (a--f), with the selected physics weight. Panel titles give the retained probe count, the selected weight, and $R^2$ and MAE at unacquired pixels. The color scale is shared across sampling fractions. Companion to Fig.~\ref{fig:pred_exx}.}
+\label{fig:supp_pred_eyy}
+\end{figure}
+\clearpage
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{study_pred_exy.png}
+\caption{Reconstruction of $\varepsilon_{xy}$ at the same six sampling fractions as Figure S1 (a--f), with the selected physics weight. Panel titles give the retained probe count, the selected weight, and $R^2$ and MAE at unacquired pixels. The color scale is shared across sampling fractions. Companion to Fig.~\ref{fig:pred_exx}.}
+\label{fig:supp_pred_exy}
+\end{figure}
+\clearpage
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{study_error_eyy.png}
+\caption{Absolute reconstruction error for $\varepsilon_{yy}$ at the six sampling fractions (a--f). Panel titles report mean absolute error at unacquired pixels. A common color scale is used across fractions within this component. Companion to Fig.~\ref{fig:errors}.}
+\label{fig:supp_err_eyy}
+\end{figure}
+\clearpage
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{study_error_exy.png}
+\caption{Absolute reconstruction error for $\varepsilon_{xy}$ at the six sampling fractions (a--f). Panel titles report mean absolute error at unacquired pixels. A common color scale is used across fractions within this component. Companion to Fig.~\ref{fig:errors}.}
+\label{fig:supp_err_exy}
+\end{figure}
+\clearpage
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{study_uq_eyy.png}
+\caption{Bayesian reconstruction and epistemic uncertainty for $\varepsilon_{yy}$ at 10\% sampling (first mask), using 150 stochastic forward passes. (a) Reference strain map. (b, c) Monte Carlo dropout mean and standard deviation. (d) Retained probe positions. (e, f) Mean-field variational-inference mean and standard deviation. Means and standard deviations are shown in strain units. Companion to Fig.~\ref{fig:uq}.}
+\label{fig:supp_uq_eyy}
+\end{figure}
+\clearpage
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{study_uq_exy.png}
+\caption{Bayesian reconstruction and epistemic uncertainty for $\varepsilon_{xy}$ at 10\% sampling (first mask), using 150 stochastic forward passes. (a) Reference strain map. (b, c) Monte Carlo dropout mean and standard deviation. (d) Retained probe positions. (e, f) Mean-field variational-inference mean and standard deviation. Means and standard deviations are shown in strain units. Companion to Fig.~\ref{fig:uq}.}
+\label{fig:supp_uq_exy}
+\end{figure}
+\clearpage
+
+\subsection*{Supplementary Note 1. Synthetic benchmarks}
+\label{sec:supp-synthetic}
+
+\paragraph{Fields.}
+The experimental map cannot show how the method behaves when its prior is correct, because the measured strain is not a homogeneous elastic field (see Limitations in the main text). We therefore repeated the study on synthetic fields on the same $180\times400$ grid. The first field is derived from an Airy stress function that is a sum of $40$ biharmonic terms: $24$ edge-dislocation-like sources placed $0.3$--$1.2\,\mu$m outside the field of view and $16$ decaying plane-wave terms with wavelengths of $0.5$--$3\,\mu$m. Stresses follow from second derivatives of the stress function and strains from plane-stress Hooke's law with $\nu=0.27$, so equilibrium and compatibility hold exactly; automatic differentiation of the analytic field gives relative residuals below $10^{-14}$. The field is scaled to a standard deviation of $0.01$ in $\varepsilon_{xx}$ (Fig.~\ref{fig:synthetic}a--c). Independent Gaussian noise is added to each component so that it accounts for $3\%$ of the variance of the noisy map, the share estimated for the experiment, or for $30\%$. Reconstructions are scored against the noise-free field at unacquired pixels, with the same five masks; the weight selection uses one initialization per mask. Because the selection reached the largest candidate on this field, it was repeated there with the candidates $10$ and $30$ added.
+
+A second synthetic field adds domain walls to the first, to test the method where the prior fails in a known way. A band term $A\,(\mathbf{m}\otimes\mathbf{m})\,s(\mathbf{x})$ is added to the smooth field, with $A=0.2$, $\mathbf{m}=(-1,2)/\sqrt{5}$, and a band indicator $s\in[0,1]$ that alternates between $0$ and $1$ along $\phi=m_x x-m_y|y-y_0|$, where $y_0$ is the mid-height of the field. The bands are $0.1$--$0.5\,\mu$m wide and form chevrons whose walls have normal $\mathbf{m}$ in the lower half and its mirror image in the upper half; each wall is a $\tanh$ step $1.5$ pixels wide. The strain jump $\mathbf{m}\otimes\mathbf{m}$ is uniaxial and the same in both arms, as observed across the band boundaries of the experimental map (see Limitations in the main text). It is a compatible jump only across walls with normal $\mathbf{m}$, so the lower arm is compatible and the upper arm is not, and neither arm satisfies traction continuity under homogeneous Hooke's law. The resulting field has standard deviations of $0.021$, $0.072$, and $0.038$ in $\varepsilon_{xx}$, $\varepsilon_{yy}$, and $\varepsilon_{xy}$, and noise is added at $3\%$ of the variance (Fig.~\ref{fig:walls}a--c). The maps and the expression for $\phi$ are given in the orientation of the experimental map (main-text Fig.~\ref{fig:raw}), with the chevrons pointing towards $+x$. The archived arrays and the code hold the same field rotated by $180^\circ$ about the centre of the grid; the rotation leaves the three strain components, the residuals, and the scores unchanged.
+
+\paragraph{Field satisfying the prior.}
+With the prior exactly true, the physics term helps at every sampling fraction (Fig.~\ref{fig:synthetic}d,e). At $3\%$ noise the selected PINN has $63$--$74\%$ lower $\varepsilon_{xx}$ MAE than the data-only network, and at $30\%$ noise $44$--$78\%$ lower; there is no reversal at high sampling, in contrast to the fixed-weight result on the experimental map. The selected weights are also larger than on the experimental map: $1$ or $0.3$ at $5$--$75\%$ sampling and $3$ at $1\%$ for $3\%$ noise, and $3$ in $20$ of $30$ fits for $30\%$ noise, with $1$ in the rest (Supplementary Table~S3). The validation loss thus selects a strong prior where the prior holds and a weak one where it does not. Because $3$ is the largest of the six candidates, we repeated the selection with $10$ and $30$ added (Supplementary Table~S9). At $3\%$ noise the result is unchanged except at $1\%$ sampling. At $30\%$ noise and $1\%$ sampling all five fits select $30$ and the MAE falls by $47\pm8\%$; at $5\%$ and $10\%$ sampling the larger weights are selected in some fits without a change beyond the scatter across masks, and from $25\%$ the result is unchanged.
+
+The GP conditioned on all points is as accurate as the PINN on this field, and more accurate when data are sparse and noisy. At $3\%$ noise its MAE is $16\pm10\%$ lower than the PINN's at $1\%$ sampling, the two are not distinguishable at $5$--$50\%$, and the PINN is $29\pm19\%$ lower at $75\%$. At $30\%$ noise with the six candidates the PINN's MAE is higher than the GP's by $68\pm5\%$ at $1\%$ sampling and by $20$--$24\%$ at $5$--$25\%$, and the two agree at $50$--$75\%$ (Supplementary Tables~S4 and~S5). With the eight candidates the difference at $1\%$ sampling disappears ($10\pm16\%$ in favour of the PINN), and the GP remains ahead by $24\pm14\%$ at $25\%$.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{Fig/study_synthetic.png}
+\caption{Synthetic benchmark. (a--c) Noise-free strain components derived from an Airy stress function, which satisfy equilibrium and compatibility exactly. (d, e) MAE of $\varepsilon_{xx}$ against the noise-free field at unacquired pixels, when noise accounts for $3\%$ and $30\%$ of the variance of the sampled map. Points are means over five masks and bars are $95\%$ intervals.}
+\label{fig:synthetic}
+\end{figure}
+
+\paragraph{Field with domain walls.}
+On the field with domain walls the physics weight behaves as it does on the experimental map (Fig.~\ref{fig:walls}e,f). A weight of $1$ lowers the $\varepsilon_{xx}$ MAE relative to the data-only network by $9$--$23\%$ at $1$--$10\%$ sampling and raises it by $23$--$90\%$ at $25$--$75\%$. The selected weight is $0.1$ or $0.3$ in most fits up to $10\%$ sampling, $0.1$ in all five fits at $25\%$, and $0$ or $0.03$ at $50$--$75\%$. With the selected weight the MAE is lower than that of the data-only network by $13$--$21\%$ at $1$--$25\%$ sampling and not distinguishable from it above (Supplementary Tables~S7 and~S8). A prior that holds between the walls and fails at them is therefore sufficient to produce the pattern seen in the experiment.
+
+On this field the GP conditioned on all points is more accurate than the selected PINN at every sampling fraction: the PINN's $\varepsilon_{xx}$ MAE is $14$--$22\%$ higher, and the other two components show the same ordering (Fig.~\ref{fig:walls}d, Supplementary Table~S8). At $10\%$ sampling $R^2(\varepsilon_{xx})$ is $0.975$ for the GP and $0.964$ for the PINN. The anisotropic kernel changes the GP's MAE on this field by less than $2\%$ (Supplementary Table~S10). Band boundaries alone do not give the network an advantage over a stationary kernel, so the advantage of the PINN in $\varepsilon_{xx}$ on the experimental map from $25\%$ sampling is not explained by the presence of domain walls.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{Fig/study_walls.png}
+\caption{Synthetic benchmark with domain walls. (a--c) Noise-free strain components: the smooth field of Fig.~\ref{fig:synthetic} plus chevron bands with a fixed uniaxial strain jump, for which the elastic prior fails at the band walls, shown in the orientation of the experimental map. (d) MAE of $\varepsilon_{xx}$ against the noise-free field at unacquired pixels, with noise at $3\%$ of the variance. (e) MAE as a function of the physics weight, relative to the data-only network at the same sampling fraction. (f) Weight selected by validation loss; the number in each cell counts fits out of five. Points are means over five masks and bars are $95\%$ intervals.}
+\label{fig:walls}
+\end{figure}
+
+\subsection*{Supplementary Note 2. Differences from the preprint and further remarks}
+
+\paragraph{Differences from the preprint (arXiv:2608.01601v1).}
+The export code for the strain map confirms that $\varepsilon_{xy}$ is tensor shear. The implementation used for the preprint differed from the equations of the main text in two places, and both were corrected. The evaluation protocol was then changed as listed below; the first five items describe an intermediate single-mask run, archived with the repository, that isolates the effect of the two corrections; the remaining items describe the repeated-mask study that the article reports.
+\begin{itemize}
+\item Shear stress. The preprint code used $\sigma_{xy}=\mu\,\varepsilon_{xy}$ in the equilibrium loss and in the $\mathcal{R}_{\mathrm{equil}}$ diagnostic. It now uses $\sigma_{xy}=2\mu\,\varepsilon_{xy}$, as in Eq.~(\ref{eq:hooke}). The compatibility term was already correct. Equilibrium residuals in this article are therefore not comparable with those of the preprint.
+\item Angle channel. The preprint code used $\theta=\operatorname{atan2}(\varepsilon_{xy},(\varepsilon_{xx}-\varepsilon_{yy})/2)$, twice the angle defined in the main text. It now uses the half-angle definition.
+\item Refinement schedule. Residual-based refinement now starts at epoch $200$ and repeats every $100$ epochs (preprint: $2{,}000$ and $500$). In neither version does it precede the restored checkpoints.
+\item Single run. The preprint assembled figures and tables from more than one execution; its Figure 4 gives $R^2=0.736$ for the $5\%$ panel and its Table S1 gives $0.7227$. The intermediate run was one execution, and every table and figure in this article is generated from the records of the repeated-mask study.
+\item Size of the change from the two corrections alone. In the single-mask run $R^2(\varepsilon_{xx})$ moves from $0.435$, $0.723$, $0.805$, $0.839$, $0.854$, $0.857$ to $0.449$, $0.737$, $0.809$, $0.852$, $0.872$, $0.869$ at $1$, $5$, $10$, $25$, $50$, and $75\%$ sampling. The MAE reductions at $10\%$ sampling change from $25.9\%$ and $21.8\%$ to $25.6\%$ and $21.5\%$ against compressed sensing and the $1{,}500$-point Gaussian process.
+\item Physics weight. The preprint fixed $\lambda_{\mathrm{phys}}^{\max}=1$. The main text now selects it from six candidates by validation loss on held-out acquired points.
+\item Repetition and scoring. The preprint used one mask and one initialization per sampling fraction and scored against the full grid, which includes the acquired pixels. The main text uses five masks and three initializations and scores at unacquired pixels.
+\item Residual units and standardization. The preprint formed the physics residuals on standardized fields and unit coordinates, and standardized with statistics of the dense map. The study forms them on physical strains and coordinates and standardizes with the acquired points used for the gradient.
+\item Network outputs and collocation. The study network returns the three strain components; the angle $\theta$ is no longer a network output or a scored quantity. Residual-based refinement is disabled.
+\item Anisotropic Gaussian process. The preprint's kernel was isotropic. The article adds a GP whose kernel has two length scales along rotated axes (Table S10), which is the strongest baseline on the experimental map at $1$--$10\%$ sampling.
+\item Synthetic benchmarks. The preprint had none. The article adds a smooth field for which the prior is exact and a field with domain walls for which it fails at the walls.
+\item Gaussian-process baseline. Targets are standardized with the acquired points, which leaves the experimental results unchanged to six digits and is required on the synthetic field, whose strains are ten times smaller. A second GP is conditioned on all acquired points.
+\end{itemize}
+
+\paragraph{Other notes.}
+\begin{itemize}
+\item In the preprint the angle channel $\theta$ was a fourth network output derived from the strain tensor, not an independent measurement; the conclusions of this article rest on the three strain components.
+\item With the weight fixed at $1$, the PINN has lower mechanical residuals than the data-only SIREN at every sampling fraction, and its $\varepsilon_{xx}$ MAE crosses above that of the data-only SIREN between $10\%$ and $25\%$ sampling (Table S1). The preprint's single mask placed the crossover at $5\%$.
+\item Bayesian variants. The preprint trained them with the fixed weight on a single mask and reported the rank correlation between uncertainty and error only. They are now trained on five masks with the selected weight, and Table S6 adds the fraction of pixels whose error falls within one and two predictive standard deviations.
+\end{itemize}
+
+
+\end{document}

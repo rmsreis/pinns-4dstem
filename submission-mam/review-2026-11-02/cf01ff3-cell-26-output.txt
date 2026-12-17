@@ -1,0 +1,23 @@
+
+======================================================================
+BASELINES: compressed sensing (CS) and Gaussian process (GP)
+======================================================================
+
+      1% done
+
+      5% done
+
+     10% done
+
+     25% done
+
+     50% done
+
+     75% done
+
+✓ Saved /Users/robertodosreis/Documents/codes/pinns-4dstem/outputs/sota_adaptive-2/baselines_summary.csv
+
+At 10% sampling -- MAE(e_xx) reduction of PINN vs baseline:
+  vs CS         :  25.9%   (R_equil ratio 1.4x)
+  vs GP         :  21.8%   (R_equil ratio 0.8x)
+  vs SIREN-only : -10.3%   (R_equil ratio 1.5x)

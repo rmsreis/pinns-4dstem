@@ -1,0 +1,65 @@
+[
+  {
+    "file": "fig_siren_schematic.png",
+    "pixels": [
+      2872,
+      652
+    ],
+    "approx_inches": 6.5,
+    "effective_ppi": 442
+  },
+  {
+    "file": "fig1_raw_data.png",
+    "pixels": [
+      2560,
+      1766
+    ],
+    "approx_inches": 6.175,
+    "effective_ppi": 415
+  },
+  {
+    "file": "Fig/fig2_sampling.png",
+    "pixels": [
+      3474,
+      1236
+    ],
+    "approx_inches": 6.5,
+    "effective_ppi": 534
+  },
+  {
+    "file": "Fig/fig4_pred_exx.png",
+    "pixels": [
+      3400,
+      1754
+    ],
+    "approx_inches": 6.5,
+    "effective_ppi": 523
+  },
+  {
+    "file": "Fig/fig5_error_heatmaps.png",
+    "pixels": [
+      3226,
+      1562
+    ],
+    "approx_inches": 6.5,
+    "effective_ppi": 496
+  },
+  {
+    "file": "Fig/fig6_metrics.png",
+    "pixels": [
+      3192,
+      1798
+    ],
+    "approx_inches": 6.5,
+    "effective_ppi": 491
+  },
+  {
+    "file": "Fig/fig7_uq_exx.png",
+    "pixels": [
+      3078,
+      1538
+    ],
+    "approx_inches": 6.5,
+    "effective_ppi": 474
+  }
+]

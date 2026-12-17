@@ -1,0 +1,23 @@
+{
+  "abstract_words_whitespace": 174,
+  "missing_citations": [],
+  "duplicate_bib_keys": [],
+  "undefined_cross_references": [],
+  "missing_images": [],
+  "figure_effective_ppi": [],
+  "cited_bib_entries_with_truncated_author_lists": [
+    "spurgeon2021towards",
+    "liu2024",
+    "Savitzky2021",
+    "Paszke2019"
+  ],
+  "protected_environments_unchanged": {
+    "equation": true,
+    "align": true,
+    "table": true,
+    "table*": true
+  },
+  "compiled_pdf_pages": 37,
+  "final_pdf_sha256": "be2fec6045388c5dec0ef557b0490c0db50fcb3eb903586339d9ccc5ea7f8986",
+  "reviewed_tex_sha256": "0023ac26b1f51a46385ee9555af2e9a002639f8dd8f8a01ac67609649443eba5"
+}

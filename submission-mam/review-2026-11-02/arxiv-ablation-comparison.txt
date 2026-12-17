@@ -1,0 +1,16 @@
+PINN vs data-only SIREN  (equal data, equal capacity, equal schedule)
+==============================================================================
+  frac |  R_equil x |  R_compat x |   MAE PINN |  MAE SIREN | MAE redux
+------------------------------------------------------------------------------
+    1% |       1.83 |        2.21 | 2.9073e-02 | 3.2272e-02 |      9.9%
+    5% |       1.79 |        3.88 | 1.9903e-02 | 1.8836e-02 |     -5.7%
+   10% |       1.50 |        2.73 | 1.7020e-02 | 1.5435e-02 |    -10.3%
+   25% |       1.69 |        3.43 | 1.5449e-02 | 1.1101e-02 |    -39.2%
+   50% |       1.72 |        3.23 | 1.4828e-02 | 8.8095e-03 |    -68.3%
+   75% |       1.71 |        3.20 | 1.4641e-02 | 7.8774e-03 |    -85.9%
+
+Equilibrium-residual reduction: 1.5x - 1.8x
+Compatibility-residual reduction: 2.2x - 3.9x
+✓ Saved /Users/robertodosreis/Documents/codes/pinns-4dstem/outputs/sota_adaptive-2/ablation_summary.csv
+
+

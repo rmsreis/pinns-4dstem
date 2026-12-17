@@ -1,0 +1,47 @@
+{
+  "strain_exx.npy": {
+    "shape": [
+      180,
+      400
+    ],
+    "dtype": "float64",
+    "sha256": "0fb2a673954ea7f1e1ddf3e142d435dc09be77eecbbbb36e4fe8364651f21598",
+    "finite": 72000,
+    "min": -0.2441119012506694,
+    "max": 0.1386715936154077
+  },
+  "strain_eyy.npy": {
+    "shape": [
+      180,
+      400
+    ],
+    "dtype": "float64",
+    "sha256": "bf40f980614d97df6fbdca9ee4c9be501e45ae2f1f2240aae3fc205fb23b1227",
+    "finite": 72000,
+    "min": -0.37105549744950594,
+    "max": 0.28277773571733544
+  },
+  "strain_exy.npy": {
+    "shape": [
+      180,
+      400
+    ],
+    "dtype": "float64",
+    "sha256": "6fc9cdbe299f28a950c915fae132f14e3ef166e54e27bea91edd137f8832a204",
+    "finite": 72000,
+    "min": -0.12884171195577507,
+    "max": 0.2043717325287741
+  },
+  "strainmap_data.npy": {
+    "shape": [
+      6,
+      90,
+      45
+    ],
+    "dtype": "float64",
+    "sha256": "40ed57044a5c6a0884b018af12ee534acd96dfe6e85927531b2dd65e845ba8a3",
+    "finite": 24299,
+    "min": -1.0517773000657734e+308,
+    "max": 1.3479399328086497e+308
+  }
+}

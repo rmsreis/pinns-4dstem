@@ -27,3 +27,4 @@ env/
 
 # Jupyter checkpoints
 .ipynb_checkpoints/
+._*

@@ -1,0 +1,132 @@
+# ============================================================================
+# SECTION 7: Main Training Loop (ramped physics weight + RAR + early stopping)
+# ============================================================================
+
+def train_pinn_sparse(sampling_fraction, sparse_mask, cfg, device, lambda_phys_scale=1.0):
+    """Train one SIREN PINN on sparse data.
+
+    lambda_phys_scale : multiplies the physics weight. Use 1.0 for the full PINN
+                        and 0.0 for the data-only SIREN ablation (Section 4).
+
+    Composite loss (Eq.):
+        L = w_data * L_data
+            + lambda_phys(t) * (alpha_eq * L_equil + alpha_co * L_compat)
+        lambda_phys(t) = lambda_phys_max * (1 - exp(-t / tau)) * lambda_phys_scale
+
+    Early stopping is on a held-out VALIDATION subset of the sampled points.
+    """
+    torch.manual_seed(SEED)
+    model = create_pinn_model(cfg["architecture"], cfg["hidden_dim"],
+                              cfg["num_layers"], cfg["skip_connections"],
+                              omega_0=cfg["omega_0"]).to(device)
+    opt = torch.optim.Adam(model.parameters(), lr=cfg["lr"], weight_decay=1e-6)
+    sched = torch.optim.lr_scheduler.StepLR(opt, step_size=cfg["lr_decay_interval"],
+                                            gamma=cfg["lr_decay_factor"])
+
+    # ---- train / validation split of the sampled probe positions ----
+    samp_idx = torch.where(sparse_mask > 0.5)[0].cpu().numpy()
+    rng = np.random.RandomState(SEED)
+    rng.shuffle(samp_idx)
+    n_val = max(1, int(cfg["val_fraction"] * len(samp_idx)))
+    val_idx = samp_idx[:n_val]
+    tr_idx  = samp_idx[n_val:] if len(samp_idx) - n_val > 0 else samp_idx
+    tr_idx  = torch.as_tensor(tr_idx, dtype=torch.long, device=device)
+    val_idx = torch.as_tensor(val_idx, dtype=torch.long, device=device)
+
+    coords_all = torch.stack([x_flat, y_flat], dim=1)
+    tr_in  = coords_all[tr_idx]
+    val_in = coords_all[val_idx]
+    tgt_all = torch.stack([e_xx_scaled, e_yy_scaled, e_xy_scaled, theta_scaled], dim=1)
+    tr_tgt  = tgt_all[tr_idx]
+    val_tgt = tgt_all[val_idx]
+
+    history = {"epoch": [], "loss_total": [], "loss_data": [],
+               "loss_physics": [], "val_loss": [], "lr": [], "lambda_phys": []}
+
+    best_val = float("inf"); best_state = None; patience_counter = 0
+    coll_pool = torch.empty(0, 2, device=device)
+    ema_state = {}                      # [FIX] running scale of the physics residuals
+    use_phys = lambda_phys_scale > 0.0
+
+    desc = f"Train {sampling_fraction*100:.0f}%" + ("" if use_phys else " [data-only]")
+    for epoch in trange(cfg["epochs"], desc=desc, leave=False):
+        # RAR: grow the persistent collocation pool at high-residual regions
+        if (use_phys and cfg["enable_rar"] and epoch >= cfg["rar_trigger_epoch"]
+                and epoch % cfg["rar_interval"] == 0):
+            new_pts = adaptive_collocation_refinement(model, cfg, device)
+            coll_pool = torch.cat([coll_pool, new_pts], dim=0)
+            cap = cfg["rar_max_pool_mult"] * cfg["n_collocation"]
+            if coll_pool.shape[0] > cap:
+                coll_pool = coll_pool[-cap:]
+
+        model.train(); opt.zero_grad()
+        pred = model(tr_in)
+        loss_data = ((pred - tr_tgt) ** 2).mean()
+
+        if use_phys:
+            lam = cfg["lambda_phys_max"] * (1.0 - np.exp(-epoch / cfg["ramp_tau"])) * lambda_phys_scale
+            L_eq, L_co = physics_residuals_collocation(
+                model, cfg["n_collocation"], device, cfg,
+                extra_pts=(coll_pool if coll_pool.numel() else None))
+            loss_phys = normalized_physics(L_eq, L_co, cfg, ema_state)  # [FIX]
+            total = cfg["w_data"] * loss_data + lam * loss_phys
+        else:
+            lam = 0.0
+            loss_phys = torch.zeros((), device=device)
+            total = cfg["w_data"] * loss_data
+
+        total.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+        opt.step(); sched.step()
+
+        with torch.no_grad():
+            model.eval()
+            val_loss = ((model(val_in) - val_tgt) ** 2).mean().item()
+
+        history["epoch"].append(epoch)
+        history["loss_total"].append(total.item())
+        history["loss_data"].append(loss_data.item())
+        history["loss_physics"].append(float(loss_phys.item()))
+        history["val_loss"].append(val_loss)
+        history["lr"].append(sched.get_last_lr()[0])
+        history["lambda_phys"].append(float(lam))
+
+        if (best_val - val_loss) > cfg["min_delta"]:
+            best_val = val_loss; patience_counter = 0
+            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+        else:
+            patience_counter += 1
+        if cfg["early_stop"] and patience_counter >= cfg["patience"]:
+            if cfg["verbose"]:
+                print(f"      -> early stop @ epoch {epoch} (best val loss {best_val:.4e})")
+            break
+
+    if best_state is not None:
+        model.load_state_dict(best_state)
+    return model, history
+
+
+# ---------------------------------------------------------------------------
+print("\n" + "="*70)
+print("TRAINING: PINNs across sampling fractions (autodiff physics + ramp + RAR)")
+print("="*70)
+
+trained_models     = {}
+training_histories = {}
+training_times     = {}
+
+start_time_total = time.time()
+for frac in config["sampling_fractions"]:
+    print(f"\n▶ TRAINING on {frac*100:.0f}% data ...")
+    t0 = time.time()
+    model, history = train_pinn_sparse(frac, sparse_masks[frac], config, device,
+                                       lambda_phys_scale=1.0)
+    elapsed = time.time() - t0
+    trained_models[frac]     = model
+    training_histories[frac] = history
+    training_times[frac]     = elapsed
+    print(f"  ✓ {elapsed:.1f}s | {len(history['epoch'])} epochs | "
+          f"final loss {history['loss_total'][-1]:.4e} | best val {min(history['val_loss']):.4e}")
+
+total_time = time.time() - start_time_total
+print(f"\n✓ All PINN training completed in {total_time:.1f}s")

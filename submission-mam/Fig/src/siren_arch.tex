@@ -1,0 +1,117 @@
+\documentclass[tikz,border=4pt]{standalone}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+
+\tikzset{
+  block/.style={
+    draw,
+    very thick,
+    rounded corners=2pt,
+    minimum height=10mm,
+    minimum width=6mm,
+    align=center
+  }
+}
+\usetikzlibrary{calc,positioning}
+
+
+\def\SirenColor{rgb:cyan,5;blue,3;white,4}
+\def\HeadColor{rgb:black,1;white,7}
+\def\SkipColor{rgb:orange,5;red,2;white,2}
+\def\IOColor{rgb:blue,2;white,8}
+\begin{document}
+\begin{tikzpicture}[x=1cm,y=1cm,z=1cm]
+
+    \node[align=center] (input) at (-2.6,0,0)
+    {\Large $(x,y)$\\[2pt]\small$\in[0,1]^2$};
+    
+
+    \draw[-Stealth, ultra thick, draw=\SirenColor]
+        (-1.6,0,0) -- (-0.3,0,0);
+    
+\node[block, fill=\SirenColor] (l1) at $((0,0,0))+(0,0,0)$ {128};
+\node[above=2pt of l1] {L1};
+\coordinate (l1-west) at (l1.west);
+\coordinate (l1-east) at (l1.east);
+\coordinate (l1-south) at (l1.south);
+\node[block, fill=\SirenColor] (l2) at $((l1-east))+(2.2,0,0)$ {128};
+\node[above=2pt of l2] {L2};
+\coordinate (l2-west) at (l2.west);
+\coordinate (l2-east) at (l2.east);
+\coordinate (l2-south) at (l2.south);
+\draw[-Stealth, ultra thick] (l1-east) -- (l2-west);
+\node[block, fill=\SirenColor] (l3) at $((l2-east))+(2.2,0,0)$ {128};
+\node[above=2pt of l3] {L3};
+\coordinate (l3-west) at (l3.west);
+\coordinate (l3-east) at (l3.east);
+\coordinate (l3-south) at (l3.south);
+\draw[-Stealth, ultra thick] (l2-east) -- (l3-west);
+\node[block, fill=\SirenColor] (l4) at $((l3-east))+(2.2,0,0)$ {128};
+\node[above=2pt of l4] {L4};
+\coordinate (l4-west) at (l4.west);
+\coordinate (l4-east) at (l4.east);
+\coordinate (l4-south) at (l4.south);
+\draw[-Stealth, ultra thick] (l3-east) -- (l4-west);
+\node[block, fill=\SirenColor] (l5) at $((l4-east))+(2.2,0,0)$ {128};
+\node[above=2pt of l5] {L5};
+\coordinate (l5-west) at (l5.west);
+\coordinate (l5-east) at (l5.east);
+\coordinate (l5-south) at (l5.south);
+
+\draw[-Stealth, ultra thick]
+    (l4-east) -- (l5-west);
+\node[block, fill=\HeadColor] (head) at $((l5-east))+(2.2,0,0)$ {4};
+\node[above=2pt of head] {linear head};
+\coordinate (head-west) at (head.west);
+\coordinate (head-east) at (head.east);
+\coordinate (head-south) at (head.south);
+\draw[-Stealth, ultra thick] (l5-east) -- (head-west);
+
+\node[align=center] (outlabel)
+at ($(head-east)+(2.2,0,0)$)
+{$\hat{\varepsilon}_{xx}$\\[4pt]$\hat{\varepsilon}_{yy}$\\[4pt]$\hat{\varepsilon}_{xy}$\\[4pt]$\hat{\theta}$};
+
+\draw[-Stealth, ultra thick, draw=\HeadColor]
+    (head-east) -- (outlabel.west);
+
+\node[
+    align=center,
+    below=2.6cm of l3-south
+]
+{
+\footnotesize
+$\sin(\omega_0(\mathbf{W}\mathbf{h}+\mathbf{b}))$,
+$\omega_0=30$,
+128 neurons per hidden layer
+};
+
+\node[
+    align=center,
+    below=0.1cm of input,
+    text width=3.6cm
+]
+{
+\tiny
+Initialization:\\
+Layer 1:
+$\mathcal{U}(-1/n,1/n)$\\
+Hidden:
+$\mathcal{U}(\pm\sqrt{6/n}/\omega_0)$
+};
+
+\node[
+    align=center,
+    above=0.5cm of input,
+    text width=4.5cm
+]
+{
+\footnotesize
+Training target:
+$(\varepsilon_{xx},
+\varepsilon_{yy},
+\varepsilon_{xy})$
+computed from CBED diffraction
+patterns via Bragg-disk fitting.
+};
+\end{tikzpicture}
+\end{document}
