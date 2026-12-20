@@ -1,0 +1,14 @@
+
+======================================================================
+PHYSICS-CONSISTENCY DIAGNOSTICS (PINN reconstructions)
+======================================================================
+  frac |   R_equil [GPa/um] |  R_compat [1/um^2]
+----------------------------------------------------
+    1% |         1.1007e+02 |         1.5218e+01
+    5% |         1.2459e+02 |         9.7378e+00
+   10% |         1.6359e+02 |         1.5402e+01
+   25% |         1.5376e+02 |         1.2450e+01
+   50% |         1.5204e+02 |         1.2552e+01
+   75% |         1.5532e+02 |         1.2054e+01
+
+✓ Saved /Users/robertodosreis/Documents/codes/pinns-4dstem/outputs/sota_adaptive-2/physics_diagnostics.csv

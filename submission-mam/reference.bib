@@ -1,0 +1,604 @@
+% =====================================================================
+% PINN core: theory and reviews
+% =====================================================================
+@article{Raissi2019,
+  author  = {Raissi, M. and Perdikaris, P. and Karniadakis, G. E.},
+  title   = {Physics-informed neural networks: A deep learning framework for solving forward and inverse problems involving nonlinear partial differential equations},
+  journal = {Journal of Computational Physics},
+  volume  = {378},
+  pages   = {686--707},
+  year    = {2019},
+  doi     = {10.1016/j.jcp.2018.10.045}
+}
+
+@article{Karniadakis2021,
+  author  = {Karniadakis, G. E. and Kevrekidis, I. G. and Lu, L. and Perdikaris, P. and Wang, S. and Yang, L.},
+  title   = {Physics-informed machine learning},
+  journal = {Nature Reviews Physics},
+  volume  = {3},
+  number  = {6},
+  pages   = {422--440},
+  year    = {2021},
+  doi     = {10.1038/s42254-021-00314-5}
+}
+
+@article{Cuomo2022,
+  author  = {Cuomo, S. and Di Cola, V. S. and Giampaolo, F. and Rozza, G. and Raissi, M. and Piccialli, F.},
+  title   = {Scientific machine learning through physics-informed neural networks: where we are and what's next},
+  journal = {Journal of Scientific Computing},
+  volume  = {92},
+  pages   = {88},
+  year    = {2022},
+  doi     = {10.1007/s10915-022-01939-z}
+}
+
+@article{Lu2021,
+  author  = {Lu, L. and Meng, X. and Mao, Z. and Karniadakis, G. E.},
+  title   = {{DeepXDE}: A deep learning library for solving differential equations},
+  journal = {SIAM Review},
+  volume  = {63},
+  number  = {1},
+  pages   = {208--228},
+  year    = {2021},
+  doi     = {10.1137/19M1274067}
+}
+
+@article{Raissi2020,
+  author  = {Raissi, M. and Yazdani, A. and Karniadakis, G. E.},
+  title   = {Hidden fluid mechanics: Learning velocity and pressure fields from flow visualizations},
+  journal = {Science},
+  volume  = {367},
+  number  = {6481},
+  pages   = {1026--1030},
+  year    = {2020},
+  doi     = {10.1126/science.aaw4741}
+}
+
+@article{Cai2021,
+  author  = {Cai, S. and Mao, Z. and Wang, Z. and Yin, M. and Karniadakis, G. E.},
+  title   = {Physics-informed neural networks ({PINNs}) for fluid mechanics: A review},
+  journal = {Acta Mechanica Sinica},
+  volume  = {37},
+  pages   = {1727--1738},
+  year    = {2021},
+  doi     = {10.1007/s10409-021-01148-1}
+}
+
+@article{Carleo2019,
+  author  = {Carleo, G. and Cirac, I. and Cranmer, K. and Daudet, L. and Schuld, M. and Tishby, N. and Vogt-Maranto, L. and Zdeborov{\'a}, L.},
+  title   = {Machine learning and the physical sciences},
+  journal = {Reviews of Modern Physics},
+  volume  = {91},
+  number  = {4},
+  pages   = {045002},
+  year    = {2019},
+  doi     = {10.1103/RevModPhys.91.045002}
+}
+
+@article{Mao2020,
+  author  = {Mao, Z. and Jagtap, A. D. and Karniadakis, G. E.},
+  title   = {Physics-informed neural networks for high-speed flows},
+  journal = {Computer Methods in Applied Mechanics and Engineering},
+  volume  = {360},
+  pages   = {112789},
+  year    = {2020},
+  doi     = {10.1016/j.cma.2019.112789}
+}
+
+@article{Goswami2020,
+  author  = {Goswami, S. and Anitescu, C. and Chakraborty, S. and Rabczuk, T.},
+  title   = {Transfer learning enhanced physics informed neural network for phase-field modeling of fracture},
+  journal = {Theoretical and Applied Fracture Mechanics},
+  volume  = {106},
+  pages   = {102447},
+  year    = {2020},
+  doi     = {10.1016/j.tafmec.2019.102447}
+}
+
+% =====================================================================
+% PINN architecture, training pathologies, adaptive sampling
+% =====================================================================
+@inproceedings{Sitzmann2020,
+  author    = {Sitzmann, V. and Martel, J. N. P. and Bergman, A. W. and Lindell, D. B. and Wetzstein, G.},
+  title     = {Implicit neural representations with periodic activation functions},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {33},
+  pages     = {7462--7473},
+  year      = {2020}
+}
+
+@inproceedings{Tancik2020,
+  author    = {Tancik, M. and Srinivasan, P. P. and Mildenhall, B. and Fridovich-Keil, S. and Raghavan, N. and Singhal, U. and Ramamoorthi, R. and Barron, J. T. and Ng, R.},
+  title     = {Fourier features let networks learn high frequency functions in low dimensional domains},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {33},
+  year      = {2020}
+}
+
+@article{Wang2022,
+  author  = {Wang, S. and Yu, X. and Perdikaris, P.},
+  title   = {When and why {PINNs} fail to train: A neural tangent kernel perspective},
+  journal = {Journal of Computational Physics},
+  volume  = {449},
+  pages   = {110768},
+  year    = {2022},
+  doi     = {10.1016/j.jcp.2021.110768}
+}
+
+@article{Wang2021Pathology,
+  author  = {Wang, S. and Teng, Y. and Perdikaris, P.},
+  title   = {Understanding and mitigating gradient flow pathologies in physics-informed neural networks},
+  journal = {SIAM Journal on Scientific Computing},
+  volume  = {43},
+  number  = {5},
+  pages   = {A3055--A3081},
+  year    = {2021},
+  doi     = {10.1137/20M1318043}
+}
+
+@inproceedings{Krishnapriyan2021,
+  author    = {Krishnapriyan, A. S. and Gholami, A. and Zhe, S. and Kirby, R. M. and Mahoney, M. W.},
+  title     = {Characterizing possible failure modes in physics-informed neural networks},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {34},
+  pages     = {26548--26560},
+  year      = {2021}
+}
+
+@article{McClenny2020,
+  author  = {McClenny, L. D. and Braga-Neto, U. M.},
+  title   = {Self-adaptive physics-informed neural networks using a soft attention mechanism},
+  journal = {Journal of Computational Physics},
+  volume  = {474},
+  pages   = {111722},
+  year    = {2023},
+  doi     = {10.1016/j.jcp.2022.111722}
+}
+
+@article{Wu2023,
+  author  = {Wu, C. and Zhu, M. and Tan, Q. and Kartha, Y. and Lu, L.},
+  title   = {A comprehensive study of non-adaptive and residual-based adaptive sampling for physics-informed neural networks},
+  journal = {Computer Methods in Applied Mechanics and Engineering},
+  volume  = {403},
+  pages   = {115671},
+  year    = {2023},
+  doi     = {10.1016/j.cma.2022.115671}
+}
+
+@inproceedings{He2016,
+  author    = {He, K. and Zhang, X. and Ren, S. and Sun, J.},
+  title     = {Deep residual learning for image recognition},
+  booktitle = {IEEE Conference on Computer Vision and Pattern Recognition (CVPR)},
+  pages     = {770--778},
+  year      = {2016},
+  doi       = {10.1109/CVPR.2016.90}
+}
+
+@inproceedings{Kingma2015,
+  author    = {Kingma, D. P. and Ba, J.},
+  title     = {{Adam}: A method for stochastic optimization},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2015}
+}
+
+@inproceedings{Paszke2019,
+  author    = {Paszke, A. and Gross, S. and Massa, F. and Lerer, A. and Bradbury, J. and Chanan, G. and Killeen, T. and Lin, Z. and Gimelshein, N. and Antiga, L. and Desmaison, A. and K{\"o}pf, A. and Yang, E. and DeVito, Z. and Raison, M. and Tejani, A. and Chilamkurthy, S. and Steiner, B. and Fang, L. and Bai, J. and Chintala, S.},
+  title     = {{PyTorch}: An imperative style, high-performance deep learning library},
+  booktitle = {Advances in Neural Information Processing Systems (NeurIPS)},
+  volume    = {32},
+  year      = {2019}
+}
+
+% =====================================================================
+% PINNs in solid mechanics
+% =====================================================================
+@article{Haghighat2021,
+  author  = {Haghighat, E. and Raissi, M. and Moure, A. and Gomez, H. and Juanes, R.},
+  title   = {A physics-informed deep learning framework for inversion and surrogate modeling in solid mechanics},
+  journal = {Computer Methods in Applied Mechanics and Engineering},
+  volume  = {379},
+  pages   = {113741},
+  year    = {2021},
+  doi     = {10.1016/j.cma.2021.113741}
+}
+
+@article{Henkes2022,
+  author  = {Henkes, A. and Wessels, H. and Mahnken, R.},
+  title   = {Physics informed neural networks for continuum micromechanics},
+  journal = {Computer Methods in Applied Mechanics and Engineering},
+  volume  = {393},
+  pages   = {114790},
+  year    = {2022},
+  doi     = {10.1016/j.cma.2022.114790}
+}
+
+@article{Rao2021,
+  author  = {Rao, C. and Sun, H. and Liu, Y.},
+  title   = {Physics-informed deep learning for computational elastodynamics without labeled data},
+  journal = {Journal of Engineering Mechanics},
+  volume  = {147},
+  number  = {8},
+  pages   = {04021043},
+  year    = {2021},
+  doi     = {10.1061/(ASCE)EM.1943-7889.0001947}
+}
+
+% =====================================================================
+% Bayesian PINNs and uncertainty quantification
+% =====================================================================
+@article{Yang2021BPINN,
+  author  = {Yang, L. and Meng, X. and Karniadakis, G. E.},
+  title   = {{B-PINNs}: Bayesian physics-informed neural networks for forward and inverse {PDE} problems with noisy data},
+  journal = {Journal of Computational Physics},
+  volume  = {425},
+  pages   = {109913},
+  year    = {2021},
+  doi     = {10.1016/j.jcp.2020.109913}
+}
+
+@inproceedings{GalGhahramani2016,
+  author    = {Gal, Y. and Ghahramani, Z.},
+  title     = {Dropout as a {Bayesian} approximation: Representing model uncertainty in deep learning},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  pages     = {1050--1059},
+  year      = {2016}
+}
+
+@inproceedings{Blundell2015,
+  author    = {Blundell, C. and Cornebise, J. and Kavukcuoglu, K. and Wierstra, D.},
+  title     = {Weight uncertainty in neural networks},
+  booktitle = {International Conference on Machine Learning (ICML)},
+  pages     = {1613--1622},
+  year      = {2015}
+}
+
+@article{Tartakovsky2020,
+  author  = {Tartakovsky, A. M. and Marrero, C. O. and Perdikaris, P. and Tartakovsky, G. D. and Barajas-Solano, D.},
+  title   = {Physics-informed deep neural networks for learning parameters and constitutive relationships in subsurface flow problems},
+  journal = {Water Resources Research},
+  volume  = {56},
+  number  = {5},
+  pages   = {e2019WR026731},
+  year    = {2020},
+  doi     = {10.1029/2019WR026731}
+}
+
+% =====================================================================
+% 4D-STEM: technique, strain mapping, dose, sparse acquisition
+% =====================================================================
+@article{Ophus2019,
+  author  = {Ophus, C.},
+  title   = {Four-dimensional scanning transmission electron microscopy ({4D-STEM}): From scanning nanodiffraction to ptychography and beyond},
+  journal = {Microscopy and Microanalysis},
+  volume  = {25},
+  number  = {3},
+  pages   = {563--582},
+  year    = {2019},
+  doi     = {10.1017/S1431927619000497}
+}
+
+@article{Padgett2020,
+  author  = {Padgett, E. and Holtz, M. E. and Cueva, P. and Shao, Y.-T. and Langenberg, E. and Schlom, D. G. and Muller, D. A.},
+  title   = {The exit-wave power-cepstrum transform for scanning nanobeam electron diffraction: Robust strain mapping at subnanometer resolution and subpicometer precision},
+  journal = {Ultramicroscopy},
+  volume  = {214},
+  pages   = {112994},
+  year    = {2020},
+  doi     = {10.1016/j.ultramic.2020.112994}
+}
+
+@article{Pekin2017,
+  author  = {Pekin, T. C. and Gammer, C. and Ciston, J. and Minor, A. M. and Ophus, C.},
+  title   = {Optimizing disk registration algorithms for nanobeam electron diffraction strain mapping},
+  journal = {Ultramicroscopy},
+  volume  = {176},
+  pages   = {170--176},
+  year    = {2017},
+  doi     = {10.1016/j.ultramic.2016.12.021}
+}
+
+@article{Muller2012,
+  author  = {M{\"u}ller, K. and Ryll, H. and Ordavo, I. and Ihle, S. and Str{\"u}der, L. and Volz, K. and Zweck, J. and Soltau, H. and Rosenauer, A.},
+  title   = {Scanning transmission electron microscopy strain measurement from millisecond frames of a direct electron charge coupled device},
+  journal = {Applied Physics Letters},
+  volume  = {101},
+  number  = {21},
+  pages   = {212110},
+  year    = {2012},
+  doi     = {10.1063/1.4767655}
+}
+
+@article{Hachtel2018,
+  author  = {Hachtel, J. A. and Idrobo, J. C. and Chi, M.},
+  title   = {Sub-{\AA}ngstrom electric field measurements on a universal detector in a scanning transmission electron microscope},
+  journal = {Advanced Structural and Chemical Imaging},
+  volume  = {4},
+  pages   = {10},
+  year    = {2018},
+  doi     = {10.1186/s40679-018-0059-4}
+}
+
+@article{Egerton2019,
+  author  = {Egerton, R. F.},
+  title   = {Radiation damage to organic and inorganic specimens in the {TEM}},
+  journal = {Micron},
+  volume  = {119},
+  pages   = {72--87},
+  year    = {2019},
+  doi     = {10.1016/j.micron.2019.01.005}
+}
+
+@article{Savitzky2021,
+  author  = {Savitzky, B. H. and Zeltmann, S. E. and Hughes, L. A. and Brown, H. G. and Zhao, S. and Pelz, P. M. and Pekin, T. C. and Barnard, E. S. and Donohue, J. and Rangel DaCosta, L. and Kennedy, E. and Xie, Y. and Janish, M. T. and Schneider, M. M. and Herring, P. and Gopal, C. and Anapolsky, A. and Dhall, R. and Bustillo, K. C. and Ercius, P. and Scott, M. C. and Ciston, J. and Minor, A. M. and Ophus, C.},
+  title   = {{py4DSTEM}: A software package for four-dimensional scanning transmission electron microscopy data analysis},
+  journal = {Microscopy and Microanalysis},
+  volume  = {27},
+  number  = {4},
+  pages   = {712--743},
+  year    = {2021},
+  doi     = {10.1017/S1431927621000477}
+}
+
+@article{pyxemorientationmapping2022,
+    title={Free, flexible and fast: Orientation mapping using the multi-core and GPU-accelerated template matching capabilities in the python-based open source 4D-STEM analysis toolbox Pyxem},
+    author={Cautaerts, Niels and Crout, Phillip and {\AA}nes, H{\aa}kon Wiik and Prestat, Eric and Jeong, Jiwon and Dehm, Gerhard and Liebscher, Christian H},
+    journal={Ultramicroscopy},
+    pages={113517},
+    year={2022},
+    publisher={Elsevier},
+    doi={10.1016/j.ultramic.2022.113517}
+}
+
+% =====================================================================
+% 4D-STEM machine learning and ptychography
+% =====================================================================
+@article{Munshi2022,
+  author  = {Munshi, J. and Rakowski, A. and Savitzky, B. H. and Zeltmann, S. E. and Ciston, J. and Henderson, M. and Cholia, S. and Minor, A. M. and Chan, M. K. Y. and Ophus, C.},
+  title   = {Disentangling multiple scattering with deep learning: Application to strain mapping from electron diffraction patterns},
+  journal = {npj Computational Materials},
+  volume  = {8},
+  pages   = {254},
+  year    = {2022},
+  doi     = {10.1038/s41524-022-00939-9}
+}
+
+@article{Ziatdinov2021,
+  author  = {Ziatdinov, M. and Ghosh, A. and Wong, C. Y. and Kalinin, S. V.},
+  title   = {{AtomAI} framework for deep learning analysis of image and spectroscopy data in (scanning) transmission electron and scanning probe microscopy},
+  journal = {Nature Machine Intelligence},
+  volume  = {4},
+  pages   = {1101--1112},
+  year    = {2022},
+  doi     = {10.1038/s42256-022-00555-8}
+}
+
+@article{Madsen2018,
+  author  = {Madsen, J. and Liu, P. and Kling, J. and Wagner, J. B. and Hansen, T. W. and Winther, O. and Schi{\o}tz, J.},
+  title   = {A deep learning approach to identify local structures in atomic-resolution transmission electron microscopy images},
+  journal = {Advanced Theory and Simulations},
+  volume  = {1},
+  number  = {8},
+  pages   = {1800037},
+  year    = {2018},
+  doi     = {10.1002/adts.201800037}
+}
+
+@article{Wang2020,
+  author  = {Wang, F. and Henninen, T. R. and Keller, D. and Erni, R.},
+  title   = {Noise2Atom: Unsupervised denoising for scanning transmission electron microscopy images},
+  journal = {Applied Microscopy},
+  volume  = {50},
+  pages   = {23},
+  year    = {2020},
+  doi     = {10.1186/s42649-020-00041-8}
+}
+
+@article{Reichstein2019,
+  author  = {Reichstein, M. and Camps-Valls, G. and Stevens, B. and Jung, M. and Denzler, J. and Carvalhais, N. and Prabhat},
+  title   = {Deep learning and process understanding for data-driven {Earth} system science},
+  journal = {Nature},
+  volume  = {566},
+  pages   = {195--204},
+  year    = {2019},
+  doi     = {10.1038/s41586-019-0912-1}
+}
+
+% =====================================================================
+% Sparse and compressed-sensing electron microscopy
+% =====================================================================
+@article{Stevens2018,
+  author  = {Stevens, A. and Yang, H. and Hao, W. and Jones, L. and Ophus, C. and Nellist, P. D. and Browning, N. D.},
+  title   = {Subsampled {STEM}-ptychography},
+  journal = {Applied Physics Letters},
+  volume  = {113},
+  number  = {3},
+  pages   = {033104},
+  year    = {2018},
+  doi     = {10.1063/1.5040496}
+}
+
+@article{Kovarik2013,
+  author  = {Kovarik, L. and Stevens, A. and Liyu, A. and Browning, N. D.},
+  title   = {Implementing an accurate and rapid sparse sampling approach for low-dose atomic resolution {STEM} imaging},
+  journal = {Applied Physics Letters},
+  volume  = {109},
+  number  = {16},
+  pages   = {164102},
+  year    = {2016},
+  doi     = {10.1063/1.4965720}
+}
+
+@article{Candes2006,
+  author  = {Cand{\`e}s, E. J. and Romberg, J. and Tao, T.},
+  title   = {Robust uncertainty principles: Exact signal reconstruction from highly incomplete frequency information},
+  journal = {IEEE Transactions on Information Theory},
+  volume  = {52},
+  number  = {2},
+  pages   = {489--509},
+  year    = {2006},
+  doi     = {10.1109/TIT.2005.862083}
+}
+
+@article{Donoho2006,
+  author  = {Donoho, D. L.},
+  title   = {Compressed sensing},
+  journal = {IEEE Transactions on Information Theory},
+  volume  = {52},
+  number  = {4},
+  pages   = {1289--1306},
+  year    = {2006},
+  doi     = {10.1109/TIT.2006.871582}
+}
+
+% =====================================================================
+% Classical interpolation and Gaussian processes
+% =====================================================================
+@book{Press2007,
+  author    = {Press, W. H. and Teukolsky, S. A. and Vetterling, W. T. and Flannery, B. P.},
+  title     = {Numerical Recipes: The Art of Scientific Computing},
+  edition   = {3rd},
+  publisher = {Cambridge University Press},
+  year      = {2007}
+}
+
+@book{Rasmussen2006,
+  author    = {Rasmussen, C. E. and Williams, C. K. I.},
+  title     = {Gaussian Processes for Machine Learning},
+  publisher = {MIT Press},
+  year      = {2006}
+}
+
+
+@article{liu2024,
+  title={Implications and optimization of domain structures in IV--VI high-entropy thermoelectric materials},
+  author={Liu, Yukun and Xie, Hongyao and Li, Zhi and Dos Reis, Roberto and Li, Juncen and Hu, Xiaobing and Meza, Paty and AlMalki, Muath and Snyder, G Jeffrey and Grayson, Matthew A and Wolverton, Christopher and Kanatzidis, Mercouri G and Dravid, Vinayak P},
+  journal={Journal of the American Chemical Society},
+  volume={146},
+  number={18},
+  pages={12620--12635},
+  year={2024},
+  publisher={ACS Publications}
+}
+
+@article{spurgeon2021towards,
+  title={Towards data-driven next-generation transmission electron microscopy},
+  author={Spurgeon, Steven R and Ophus, Colin and Jones, Lewys and Petford-Long, Amanda and Kalinin, Sergei V and Olszta, Matthew J and Dunin-Borkowski, Rafal E and Salmon, Norman and Hattar, Khalid and Yang, Wei-Chang D and Sharma, Renu and Du, Yingge and Chiaramonti, Ann and Zheng, Haimei and Buck, Edgar C and Kovarik, Libor and Penn, R Lee and Li, Dongsheng and Zhang, Xin and Murayama, Mitsuhiro and Taheri, Mitra L},
+  journal={Nature materials},
+  volume={20},
+  number={3},
+  pages={274--279},
+  year={2021},
+  publisher={Nature Publishing Group UK London}
+}
+
+
+@article{Hoppe1969a,
+  author  = {Hoppe, Walter},
+  title   = {Beugung im inhomogenen Prim\"arstrahlwellenfeld. {I}. {P}rinzip einer Phasenmessung von Elektronenbeugungsinterferenzen},
+  journal = {Acta Crystallographica Section A},
+  volume  = {25},
+  number  = {4},
+  pages   = {495--501},
+  year    = {1969},
+  doi     = {10.1107/S0567739469001045}
+}
+
+@article{Hoppe1969b,
+  author  = {Hoppe, Walter},
+  title   = {Beugung im inhomogenen Prim\"arstrahlwellenfeld. {II}. {B}eugung bei einer Partikelgruppe},
+  journal = {Acta Crystallographica Section A},
+  volume  = {25},
+  number  = {4},
+  pages   = {508--514},
+  year    = {1969},
+  doi     = {10.1107/S0567739469001069}
+}
+
+@article{HoppeStrube1969,
+  author  = {Hoppe, Walter and Strube, Gerhard},
+  title   = {Beugung im inhomogenen Prim\"arstrahlwellenfeld. {III}. {A}mplituden- und Phasenbestimmung bei unperiodischen Objekten},
+  journal = {Acta Crystallographica Section A},
+  volume  = {25},
+  number  = {4},
+  pages   = {502--507},
+  year    = {1969},
+  doi     = {10.1107/S0567739469001057}
+}
+
+@article{Nellist1995,
+  author  = {Nellist, Peter D. and McCallum, Brian C. and Rodenburg, John M.},
+  title   = {Resolution beyond the `information limit' in transmission electron microscopy},
+  journal = {Nature},
+  volume  = {374},
+  number  = {6523},
+  pages   = {630--632},
+  year    = {1995},
+  doi     = {10.1038/374630a0}
+}
+
+@article{RodenburgBates1992,
+  author  = {Rodenburg, John M. and Bates, Robin H. T.},
+  title   = {The theory of super-resolution electron microscopy via {Wigner}-distribution deconvolution},
+  journal = {Philosophical Transactions of the Royal Society of London. Series A: Physical and Engineering Sciences},
+  volume  = {339},
+  number  = {1655},
+  pages   = {521--553},
+  year    = {1992},
+  doi     = {10.1098/rsta.1992.0050}
+}
+
+@article{Pennycook2015a,
+  author  = {Pennycook, Timothy J. and Yang, Hao and Jones, Lewys and Lupini, Andrew R. and Murfitt, Matthew F. and Nellist, Peter D.},
+  title   = {Efficient phase contrast imaging in {STEM} using a pixelated detector. {P}art 1: {E}xperimental demonstration at atomic resolution},
+  journal = {Ultramicroscopy},
+  volume  = {151},
+  pages   = {160--167},
+  year    = {2015},
+  doi     = {10.1016/j.ultramic.2014.09.013}
+}
+
+@article{Pennycook2015b,
+  author  = {Pennycook, Timothy J. and Yang, Hao and Jones, Lewys and Lupini, Andrew R. and Murfitt, Matthew F. and Nellist, Peter D.},
+  title   = {Efficient phase contrast imaging in {STEM} using a pixelated detector. {P}art 2: {O}ptimisation of imaging conditions},
+  journal = {Ultramicroscopy},
+  volume  = {151},
+  pages   = {168--176},
+  year    = {2015},
+  doi     = {10.1016/j.ultramic.2014.10.013}
+}
+
+
+@incollection{RodenburgMaiden2019,
+  author    = {Rodenburg, John M. and Maiden, Andrew M.},
+  title     = {Ptychography},
+  booktitle = {Springer Handbook of Microscopy},
+  editor    = {Hawkes, Peter W. and Spence, John C. H.},
+  series    = {Springer Handbooks},
+  publisher = {Springer},
+  address   = {Cham, Switzerland},
+  year      = {2019},
+  pages     = {837--865},
+  doi       = {10.1007/978-3-030-00069-1_17}
+}
+
+@article{Lubk2015,
+  author  = {Lubk, Axel and Zweck, Josef},
+  title   = {Differential phase contrast: An integral perspective},
+  journal = {Physical Review A},
+  volume  = {91},
+  number  = {2},
+  pages   = {023805},
+  year    = {2015},
+  doi     = {10.1103/PhysRevA.91.023805}
+}
+
+@article{shibata2015imaging,
+  title={Imaging of built-in electric field at a pn junction by scanning transmission electron microscopy},
+  author={Shibata, Naoya and Findlay, Scott D and Sasaki, Hirokazu and Matsumoto, Takao and Sawada, Hidetaka and Kohno, Yuji and Otomo, Shinya and Minato, Ryuichiro and Ikuhara, Yuichi},
+  journal={Scientific reports},
+  volume={5},
+  number={1},
+  pages={10040},
+  year={2015},
+  publisher={Nature Publishing Group UK London}
+}

@@ -1,0 +1,76 @@
+# ============================================================================
+# Comprehensive Configuration Dictionary
+# ============================================================================
+print("\n" + "="*70)
+print("CONFIGURATION: PHYSICS-INFORMED PINN FOR STRAIN RECONSTRUCTION")
+print("="*70)
+
+config = {
+    # --- DATA & GRID ---
+    "sampling_fractions": [0.01, 0.05, 0.10, 0.25, 0.50, 0.75],
+    "full_data_training": False,
+
+    # --- SPECIMEN: Si / Si-Ge thin film (worked example) ---
+    # Isotropic linear-elastic constants used to close elastic equilibrium.
+    "specimen": "Si-SiGe thin film",
+    "E": 150e9,                 # Young's modulus (Pa), representative Si/SiGe
+    "nu": 0.27,                 # Poisson's ratio
+    "px_um": 0.017872741,       # real-space pixel size (micrometre/pixel) from metadata
+
+    # --- PHYSICS LOSS (autodiff @ collocation points) ---
+    "n_collocation": 2000,      # collocation points resampled each step (Eq. for L_phys)
+    "alpha_eq": 0.1,            # weight on elastic-equilibrium residual
+    "alpha_co": 0.1,            # weight on Saint-Venant compatibility residual
+    "w_data": 1.0,              # data-term weight (lambda_data)
+    "lambda_phys_max": 1.0,     # asymptotic physics weight (lambda_phys^max)
+    "ramp_tau": 500.0,          # ramp time-constant tau (epochs): lambda_phys(t)=max*(1-e^{-t/tau})
+
+    "normalize_residuals": True,  # [FIX] scale-free physics weighting; False reproduces the original run
+                                  #       (raw residuals are O(1e2)-O(1e4) on standardised fields over unit
+                                  #        coords and crush the O(1) data term → flat, useless reconstructions)
+    "phys_norm_warmup": 200,      # [FIX] freeze the residual-scale EMA after this many steps
+
+    # --- ARCHITECTURE (SIREN backbone) ---
+    "architecture": "siren",
+    "hidden_dim": 128,
+    "num_layers": 6,
+    "skip_connections": True,
+    "omega_0": 30.0,           # [FIX] was 1.0 — SIREN needs ω₀≈30 (Sitzmann et al. 2020); ω₀=1 underfits badly
+
+    # --- TRAINING ---
+    "epochs": 5000,
+    "lr": 1e-3,
+    "lr_decay_factor": 0.95,
+    "lr_decay_interval": 500,
+    "early_stop": True,
+    "patience": 300,            # patience on held-out VALIDATION data loss
+    "min_delta": 1e-6,
+    "val_fraction": 0.10,       # fraction of sampled points held out for validation/early-stop
+
+    # --- ADAPTIVE COLLOCATION REFINEMENT (RAR) ---
+    "enable_rar": True,
+    "rar_trigger_epoch": 2000,
+    "rar_interval": 500,
+    "rar_num_new_points_pct": 0.10,   # add 10% of n_collocation high-residual points
+    "rar_max_pool_mult": 5,           # cap persistent pool at 5x n_collocation
+
+    # --- OUTPUTS ---
+    "out_dir": "outputs/sota_adaptive-2",
+    "save_checkpoints": False,
+    "verbose": True,
+    "compute_full_domain_error": True,
+}
+
+out_dir = Path(config["out_dir"]).resolve()
+out_dir.mkdir(parents=True, exist_ok=True)
+
+print(f"Specimen           : {config['specimen']}  (E={config['E']:.3g} Pa, nu={config['nu']})")
+print(f"Pixel size         : {config['px_um']*1000:.3f} nm/pixel")
+print(f"Sampling fractions : {config['sampling_fractions']}")
+print(f"Architecture       : {config['architecture'].upper()} "
+      f"({config['num_layers']} layers x {config['hidden_dim']}, omega_0={config['omega_0']})")
+print(f"Physics            : autodiff equilibrium + Saint-Venant compatibility @ "
+      f"{config['n_collocation']} collocation pts; ramp tau={config['ramp_tau']:.0f}")
+print(f"RAR                : {config['enable_rar']} (from epoch {config['rar_trigger_epoch']}, "
+      f"every {config['rar_interval']}, +{config['rar_num_new_points_pct']*100:.0f}%)")
+print(f"Output dir         : {out_dir}")

@@ -1,0 +1,138 @@
+[
+  [
+    "often with $10$--$100\\times$ fewer samples than purely data-driven baselines.",
+    "The sample requirements depend on the governing equations, data, and comparison method."
+  ],
+  [
+    "an experimental 4D-STEM highly complex strain map",
+    "an experimental 4D-STEM strain map"
+  ],
+  [
+    "together with the stochastic-layer design rules (dropout placement, prior scale) that sine networks require for these schemes to train at all.",
+    "together with the dropout placement and prior scales used to train these variants."
+  ],
+  [
+    "This section develops the architecture independently of any specific specimen and any specific network family. We (i) state the inverse problem and identify the three sources of ill-posedness it carries, (ii) derive the priors, (iii) read the architectural requirements off the priors, and (iv) define the loss and the training protocol that meet those requirements.",
+    "We first define the inverse problem and the mechanical constraints, then describe the network representation, loss, and training procedure."
+  ],
+  [
+    "The problem is ill-posed in the Hadamard sense on three independent axes.",
+    "Sparse strain reconstruction presents three difficulties."
+  ],
+  [
+    "Classical sparse-reconstruction tools address at most two of these three; PINNs address all three in a single differentiable optimization.",
+    "The loss used here combines agreement with the measurements and penalties on the mechanical residuals."
+  ],
+  [
+    "Together, Eqs.~(\\ref{eq:equilibrium})-(\\ref{eq:compat}) reduce the effective dimensionality of the admissible-field manifold from $\\mathcal{O}(|\\Omega_h|)$ (one unconstrained vector per pixel) to a much smaller manifold parameterized, locally, by a 2D displacement field that solves the coupled linear elastostatic problem. The priors project the \\emph{ansatz} space onto the image of the displacement-to-strain map, and the data term selects the correct representative within that image. The number of samples needed for accurate recovery scales with the essential dimensionality of the displacement, not with $|\\Omega_h|$. This is the structural reason, independent of any specific specimen, that physics-informed reconstruction outperforms data-only reconstruction in the sparse regime~\\citep{Karniadakis2021,Cuomo2022}.",
+    "The equilibrium and compatibility penalties discourage strain fields that fit the sampled pixels but violate the imposed mechanical constraints. They restrict the fit between measurements, although they do not guarantee a unique reconstruction. Their benefit depends on sampling density and on how well the constitutive model describes the specimen~\\citep{Karniadakis2021,Cuomo2022}."
+  ],
+  [
+    "impose five specific requirements on any network \\emph{ansatz} $f_{\\boldsymbol{\\phi}}$ used to parameterise $\\hat{\\mathbf{u}}$. Each requirement maps onto a concrete architectural choice; together, these five choices define the PINN architecture for 4D-STEM strain used here.",
+    "motivate the five design choices used here for the network \\emph{ansatz} $f_{\\boldsymbol{\\phi}}$ that represents $\\hat{\\mathbf{u}}$."
+  ],
+  [
+    "Both produce ill-posed compatibility losses. The activation function must be smooth and non-saturating to second order. Two architectures meet this requirement: sine activations (SIREN)~\\citep{Sitzmann2020}, with $f''=-\\omega_0^2 f$ and therefore non-vanishing throughout the domain, and Fourier-feature networks~\\citep{Tancik2020}, which embed coordinates through a sinusoidal feature map. We use the SIREN family in this work; the Fourier-feature variant is an equivalent choice.",
+    "These properties can make second-derivative penalties uninformative or difficult to optimize. We use sine activations (SIREN)~\\citep{Sitzmann2020}, whose second derivatives are not identically zero on intervals, although they vanish at individual points. Fourier-feature networks~\\citep{Tancik2020} also use sinusoidal coordinate encodings; their suitability depends on the subsequent network."
+  ],
+  [
+    "This procedure constitutes the PINN-based analogue of adaptive mesh refinement, where computational resources are preferentially allocated to regions in which the governing partial differential equations exhibit the largest residuals, i.e., are most difficult to satisfy, at the expense of an $\\mathcal{O}(1)$ increase in the total number of collocation points.",
+    "The added points concentrate computation where the equilibrium residual is largest. The pool-size cap limits the additional cost."
+  ],
+  [
+    "The map is used purely as a test bed for the algorithm; no conclusions are drawn about the material itself, and the same architecture and training protocol apply unchanged to 4D-STEM strain maps of semiconductor channels, heteroepitaxial films, 2D materials, oxides, etc.",
+    "We evaluate reconstruction on this dataset rather than draw new conclusions about the material. Application to other materials would require checking the constitutive model and training settings."
+  ],
+  [
+    "This dataset serves as a stringent benchmark for evaluating the robustness and generalization capacity of the proposed architecture. The extended bands probe its ability to achieve smooth, coherent reconstructions across approximately two orders of magnitude variation in sampling density, whereas the pixel-scale noise challenges the imposed priors in their role as effective denoising mechanisms.",
+    "The strain bands and pixel-scale noise allow us to examine how sampling density affects reconstruction of spatial structure. This single dataset does not establish generalization to other specimens."
+  ],
+  [
+    "Figure~\\ref{fig:raw} presents the four measurement channels together with the corresponding per-pixel strain-magnitude map.",
+    "Figure~\\ref{fig:raw} presents the three measured strain components and the derived angle."
+  ],
+  [
+    "Panels show the three measured strain channels ($\\varepsilon_{xx}$, $\\varepsilon_{yy}$, $\\varepsilon_{xy}$), the derived angle $\\theta$, the valid-pixel mask, and the per-pixel strain-magnitude map.",
+    "Panels show the three measured strain channels ($\\varepsilon_{xx}$, $\\varepsilon_{yy}$, $\\varepsilon_{xy}$) and the derived angle $\\theta$."
+  ],
+  [
+    "recovered from remarkably sparse data",
+    "recovered from sparse data"
+  ],
+  [
+    "At equal data, equal capacity and equal training cost, the physics term purchases a consistent improvement in self-consistency at no inference-time penalty; its effect on reconstruction \\emph{accuracy} is regime-dependent and is quantified in the Discussion.",
+    "For the tested sampling fractions, the physics term reduces these mechanical residuals. Its effect on reconstruction \\emph{accuracy} depends on sampling density, as discussed below."
+  ],
+  [
+    "even though the PINN always produces the more physically self-consistent field.",
+    "even though the PINN has lower mechanical residuals at every tested sampling fraction."
+  ],
+  [
+    "(by $10\\%$ at $10\\%$ sampling, growing to $86\\%$ at $75\\%$)",
+    "(the PINN MAE is approximately $10\\%$ higher at $10\\%$ sampling and $86\\%$ higher at $75\\%$, relative to the data-only network)"
+  ],
+  [
+    "The practical protocol that follows is simple: enable the physics terms in proportion to sparsity, and treat a growing PINN-vs-data-only gap as evidence of unmodeled physics (here, domain eigenstrain) rather than as a defect of either method.",
+    "These results motivate testing weaker physics penalties as sampling density increases. A growing difference from the data-only fit may indicate model mismatch, but does not by itself identify its physical cause."
+  ],
+  [
+    "The actionable consequence is a dose-reduction protocol that is agnostic to material class.",
+    "The retrospective experiment suggests a possible route to reducing dose through sparse acquisition."
+  ],
+  [
+    "converging on the acquisition plan that is optimal for the specimen on the holder.",
+    "although this acquisition strategy remains to be tested prospectively."
+  ],
+  [
+    "Six caveats. First,",
+    "The study has several limitations. First,"
+  ],
+  [
+    "constituting a mild information leak",
+    "introducing information from unobserved pixels"
+  ],
+  [
+    "unequal component variances mildly distort the effective Poisson ratio in the operator, and a physical-unit formulation would be cleaner.",
+    "unequal component scales alter the relative coefficients in the operator. Evaluating residuals in physical units would avoid this scaling mismatch."
+  ],
+  [
+    "baked into SIREN",
+    "used by the smooth network representation"
+  ],
+  [
+    "Bayesian variants furnish",
+    "Bayesian variants provide"
+  ],
+  [
+    "at the ceiling set by pixel-scale measurement noise.",
+    "below the estimated noise-limited value of $R^2\\approx0.97$."
+  ],
+  [
+    "with a spatially resolved uncertainty budget attached to every reconstructed pixel.",
+    "with spatially resolved uncertainty estimates."
+  ],
+  [
+    "Five ingredients are required:",
+    "The implementation combines five choices:"
+  ],
+  [
+    "which the architectural choices are driven by the priors.",
+    "which the mechanical priors guide the network and loss design."
+  ],
+  [
+    "the priors are second-order",
+    "the loss includes second derivatives"
+  ],
+  [
+    "columns of Table S3",
+    "columns of Table S4"
+  ],
+  [
+    "DMR-2308691).This research",
+    "DMR-2308691). This research"
+  ],
+  [
+    "regulariser",
+    "regularizer"
+  ]
+]

@@ -1,0 +1,131 @@
+# ============================================================================
+# SECTION 3: State-of-the-Art PINN Architecture (SIREN + Skip Connections)
+# ============================================================================
+
+class SirenLayer(nn.Module):
+    """SIREN layer with sine activation and proper weight initialization."""
+    def __init__(self, in_features, out_features, is_first=False, omega_0=1.0):
+        super().__init__()
+        self.in_features = in_features
+        self.is_first = is_first
+        self.omega_0 = omega_0
+        
+        self.linear = nn.Linear(in_features, out_features)
+        
+        # Proper initialization (Sitzmann et al., 2020)
+        with torch.no_grad():
+            if is_first:
+                self.linear.weight.uniform_(-1 / in_features, 1 / in_features)
+            else:
+                bound = np.sqrt(6 / in_features) / omega_0
+                self.linear.weight.uniform_(-bound, bound)
+    
+    def forward(self, x):
+        return torch.sin(self.omega_0 * self.linear(x))
+
+
+class StrainPINN_SIREN(nn.Module):
+    """State-of-the-art SIREN architecture with skip connections for strain maps."""
+    def __init__(self, hidden_dim=128, num_layers=6, omega_0=1.0, skip_connections=True):
+        super().__init__()
+        self.hidden_dim = hidden_dim
+        self.num_layers = num_layers
+        self.skip_connections = skip_connections
+        
+        # First layer: (x,y) -> hidden
+        self.first = SirenLayer(2, hidden_dim, is_first=True, omega_0=omega_0)
+        
+        # Hidden layers with optional skip connections
+        self.hidden_layers = nn.ModuleList([
+            SirenLayer(hidden_dim, hidden_dim, is_first=False, omega_0=omega_0)
+            for _ in range(num_layers - 2)
+        ])
+        
+        # Skip connection projection (if used)
+        if self.skip_connections:
+            self.skip_proj = nn.Linear(hidden_dim, hidden_dim)
+        
+        # Final output layer
+        self.final = nn.Linear(hidden_dim, 4)  # e_xx, e_yy, e_xy, theta
+        
+        # Initialize final layer to near-zero
+        with torch.no_grad():
+            self.final.weight.uniform_(-np.sqrt(6 / hidden_dim), np.sqrt(6 / hidden_dim))
+    
+    def forward(self, x):
+        """x shape: (N, 2)"""
+        # First layer
+        x_h = self.first(x)  # (N, hidden_dim)
+        
+        # Hidden layers with skip connections
+        for i, layer in enumerate(self.hidden_layers):
+            if self.skip_connections and i % 2 == 0 and i > 0:
+                # Skip connection every 2 layers
+                x_h_new = layer(x_h) + self.skip_proj(x_h)
+            else:
+                x_h_new = layer(x_h)
+            x_h = x_h_new
+        
+        # Final output
+        out = self.final(x_h)  # (N, 4)
+        return out
+
+
+class StrainPINN_Fourier(nn.Module):
+    """Fourier feature network: encodes spatial input with Fourier features."""
+    def __init__(self, hidden_dim=128, num_layers=6, B_scale=1.0):
+        super().__init__()
+        self.B_scale = B_scale
+        # Fixed Fourier feature matrix
+        self.register_buffer('B', torch.randn(2, hidden_dim // 2) * B_scale)
+        
+        self.net = nn.Sequential(
+            nn.Linear(hidden_dim, hidden_dim),
+            nn.ReLU(),
+            *[nn.Sequential(nn.Linear(hidden_dim, hidden_dim), nn.ReLU()) 
+              for _ in range(num_layers - 2)],
+            nn.Linear(hidden_dim, 4),
+        )
+    
+    def forward(self, x):
+        """x shape: (N, 2)"""
+        # Compute Fourier features: [sin(2π*B*x), cos(2π*B*x)]
+        proj = torch.matmul(x, self.B)  # (N, hidden_dim//2)
+        x_enc = torch.cat([torch.sin(2 * np.pi * proj), torch.cos(2 * np.pi * proj)], dim=1)  # (N, hidden_dim)
+        return self.net(x_enc)
+
+
+class StrainPINN_Standard(nn.Module):
+    """Standard MLP baseline."""
+    def __init__(self, hidden_dim=128, num_layers=6):
+        super().__init__()
+        layers = [nn.Linear(2, hidden_dim), nn.ReLU()]
+        for _ in range(num_layers - 2):
+            layers.append(nn.Linear(hidden_dim, hidden_dim))
+            layers.append(nn.ReLU())
+        layers.append(nn.Linear(hidden_dim, 4))
+        self.net = nn.Sequential(*layers)
+    
+    def forward(self, x):
+        return self.net(x)
+
+
+def create_pinn_model(arch_type, hidden_dim, num_layers, skip_connections=False, omega_0=30.0):
+    """Factory function to create PINN models."""
+    if arch_type == "siren":
+        return StrainPINN_SIREN(hidden_dim, num_layers, omega_0=omega_0, skip_connections=skip_connections)  # [FIX] ω₀ from config (was hard-coded 1.0)
+    elif arch_type == "fourier":
+        return StrainPINN_Fourier(hidden_dim, num_layers, B_scale=1.0)
+    elif arch_type == "standard":
+        return StrainPINN_Standard(hidden_dim, num_layers)
+    else:
+        raise ValueError(f"Unknown architecture: {arch_type}")
+
+
+# Instantiate model and show summary
+model_test = create_pinn_model(config["architecture"], config["hidden_dim"], 
+                               config["num_layers"], config["skip_connections"],
+                               omega_0=config["omega_0"])
+print(f"\n✓ Model Architecture: {config['architecture'].upper()}")
+print(f"  Parameters: {sum(p.numel() for p in model_test.parameters()):,}")
+print(model_test)
